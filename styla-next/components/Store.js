@@ -2,6 +2,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+
 import HeroSection from "./HeroSection";
 import CategoryShowcase from "./CategoryShowcase";
 import Navbar from "./Navbar";
@@ -9,6 +11,7 @@ import { PRODUCTS, CATS } from "../lib/data";
 import TopBrands from "./TopBrands";
 import BestOfFashion from "./BestOfFashion";
 import NewArrivals from "./NewArrivals";
+import TrendingNow from "./TrendingNow";
 import Footer from "./Footer";
 
 const inr = (n) => "₹" + n.toLocaleString("en-IN");
@@ -43,6 +46,8 @@ function ProductImage({ product, className = "" }) {
 }
 
 export default function Store() {
+  const router = useRouter();
+
   const [cat, setCat] = useState("All");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("rel");
@@ -54,7 +59,10 @@ export default function Store() {
   const [ready, setReady] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
-  // LOAD SAVED DATA AND THEME
+  // DEALS CAROUSEL STATE
+  const [dealIndex, setDealIndex] = useState(0);
+
+  // LOAD SAVED DATA, THEME AND CHECKOUT REDIRECT
   useEffect(() => {
     try {
       const savedWish = JSON.parse(
@@ -69,6 +77,7 @@ export default function Store() {
         localStorage.getItem("styla_dark") === "1";
 
       setWish(Array.isArray(savedWish) ? savedWish : []);
+
       setBag(
         savedBag && typeof savedBag === "object"
           ? savedBag
@@ -81,6 +90,16 @@ export default function Store() {
         "dark",
         savedTheme
       );
+
+      // OPEN BAG AFTER LOGIN REDIRECT
+      const params = new URLSearchParams(window.location.search);
+
+      if (params.get("checkout") === "1") {
+        setOpen(true);
+
+        // Remove checkout query from URL
+        window.history.replaceState({}, "", "/");
+      }
     } catch (error) {
       console.error("Unable to load saved store data:", error);
     }
@@ -139,6 +158,37 @@ export default function Store() {
       .sort((a, b) => getDiscount(b) - getDiscount(a))
       .slice(0, 5);
   }, []);
+
+  // AUTOMATIC DEAL ROTATION
+  useEffect(() => {
+    if (dealProducts.length <= 4) return;
+
+    const interval = setInterval(() => {
+      setDealIndex((current) => (current + 1) % dealProducts.length);
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [dealProducts.length]);
+
+  // FOUR VISIBLE DEAL PRODUCTS
+  const visibleDeals = Array.from(
+    { length: Math.min(4, dealProducts.length) },
+    (_, index) =>
+      dealProducts[(dealIndex + index) % dealProducts.length]
+  );
+
+  // NEXT DEAL
+  const nextDeal = () => {
+    setDealIndex((current) => (current + 1) % dealProducts.length);
+  };
+
+  // PREVIOUS DEAL
+  const previousDeal = () => {
+    setDealIndex(
+      (current) =>
+        (current - 1 + dealProducts.length) % dealProducts.length
+    );
+  };
 
   // SHOPPING BAG ITEMS
   const items = Object.entries(bag)
@@ -216,6 +266,27 @@ export default function Store() {
     });
   };
 
+  // PLACE ORDER - LOGIN REQUIRED
+  const handlePlaceOrder = () => {
+    if (count === 0) {
+      alert("Your bag is empty.");
+      return;
+    }
+
+    const isLoggedIn =
+      localStorage.getItem("styla_logged_in") === "true";
+
+    if (!isLoggedIn) {
+      setOpen(false);
+      router.push("/login?redirect=%2F%3Fcheckout%3D1");
+      return;
+    }
+
+    alert(
+      "You are logged in! Connect your checkout backend to place the order."
+    );
+  };
+
   // CATEGORY SELECTION
   const handleCategorySelect = (category) => {
     const selectedCategory = CATS.includes(category)
@@ -232,22 +303,6 @@ export default function Store() {
     }, 100);
   };
 
-  // WISHLIST BUTTON
-  const handleWishlistClick = () => {
-    alert("Wishlist page coming soon!");
-  };
-
-  // RESET TO HOMEPAGE
-  const handleHome = () => {
-    setCat("All");
-    setQ("");
-
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
-  };
-
   return (
     <>
       {/* NAVBAR */}
@@ -259,7 +314,6 @@ export default function Store() {
         wishCount={wish.length}
         bagCount={count}
         onBagClick={() => setOpen(true)}
-        onWishlistClick={handleWishlistClick}
         onThemeToggle={toggleTheme}
         isDark={isDark}
       />
@@ -273,7 +327,7 @@ export default function Store() {
       {/* DEALS OF THE DAY */}
       {dealProducts.length > 0 && (
         <section className="mx-auto max-w-[1500px] px-4 py-10 lg:px-8">
-          <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
+          <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="mb-2 text-[10px] font-extrabold tracking-[0.3em] text-rose-600 sm:text-xs">
                 LIMITED TIME OFFERS
@@ -288,40 +342,64 @@ export default function Store() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCat("All");
-                setQ("");
-                document.getElementById("products")?.scrollIntoView({
-                  behavior: "smooth",
-                });
-              }}
-              className="text-xs font-extrabold tracking-wider text-rose-600 transition hover:text-rose-700"
-            >
-              VIEW ALL PRODUCTS →
-            </button>
+            {/* CAROUSEL CONTROLS */}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setCat("All");
+                  setQ("");
+
+                  document.getElementById("products")?.scrollIntoView({
+                    behavior: "smooth",
+                  });
+                }}
+                className="text-xs font-extrabold tracking-wider text-rose-600 transition hover:text-rose-700"
+              >
+                VIEW ALL PRODUCTS →
+              </button>
+
+              {dealProducts.length > 4 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={previousDeal}
+                    aria-label="Previous deals"
+                    className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                  >
+                    ←
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={nextDeal}
+                    aria-label="Next deals"
+                    className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                  >
+                    →
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
-            {dealProducts.map((p) => (
+          {/* FOUR VISIBLE PRODUCT CARDS */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+            {visibleDeals.map((p) => (
               <article
                 key={p.id}
                 className="group overflow-hidden rounded-xl border border-gray-100 bg-white transition duration-300 hover:-translate-y-1 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900"
               >
-                {/* DEAL PRODUCT IMAGE */}
-                <ProductImage
-                  product={p}
-                  className="h-44 sm:h-60"
-                />
+                <div className="relative">
+                  <ProductImage
+                    product={p}
+                    className="h-44 sm:h-60"
+                  />
 
-                <div className="relative -mt-0">
-                  {/* DISCOUNT BADGE */}
-                  <span className="absolute -top-[11.5rem] left-2 z-10 rounded bg-rose-600 px-2 py-1 text-[10px] font-extrabold text-white sm:-top-[15.5rem] sm:left-3 sm:top-3">
+                  <span className="absolute bottom-3 left-3 z-10 rounded bg-rose-600 px-2 py-1 text-[10px] font-extrabold text-white">
                     {getDiscount(p)}% OFF
                   </span>
 
-                  {/* WISHLIST */}
                   <button
                     type="button"
                     onClick={() => toggleWish(p.id)}
@@ -330,18 +408,16 @@ export default function Store() {
                         ? "Remove from wishlist"
                         : "Add to wishlist"
                     }
-                    className="absolute -top-[11.5rem] right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-base shadow-sm transition hover:scale-110 sm:-top-[15.5rem] sm:right-3"
+                    className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-base shadow-sm transition hover:scale-110"
                   >
                     {wish.includes(p.id) ? "❤️" : "🤍"}
                   </button>
 
-                  {/* RATING */}
-                  <span className="absolute -top-8 left-2 z-10 rounded bg-white/90 px-2 py-1 text-[10px] font-bold text-gray-800">
+                  <span className="absolute bottom-3 right-3 z-10 rounded bg-white/90 px-2 py-1 text-[10px] font-bold text-gray-800">
                     ★ {p.rating}
                   </span>
                 </div>
 
-                {/* PRODUCT DETAILS */}
                 <div className="p-3">
                   <h3 className="truncate text-sm font-extrabold text-[#282C3F] dark:text-white">
                     {p.brand}
@@ -376,6 +452,25 @@ export default function Store() {
               </article>
             ))}
           </div>
+
+          {/* CAROUSEL INDICATORS */}
+          {dealProducts.length > 4 && (
+            <div className="mt-6 flex justify-center gap-2">
+              {dealProducts.map((product, index) => (
+                <button
+                  key={product.id}
+                  type="button"
+                  onClick={() => setDealIndex(index)}
+                  aria-label={`Show deal starting from product ${index + 1}`}
+                  className={`h-2 rounded-full transition-all duration-300 ${
+                    dealIndex === index
+                      ? "w-8 bg-rose-600"
+                      : "w-2 bg-gray-300 dark:bg-gray-700"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -403,114 +498,16 @@ export default function Store() {
         onWish={toggleWish}
       />
 
-      {/* PRODUCTS SECTION */}
-      <main
-        id="products"
-        className="mx-auto max-w-[1500px] px-4 py-10 lg:px-8"
-      >
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-extrabold text-gray-900 dark:text-white sm:text-2xl">
-              {cat === "All" ? "Trending Now" : cat}
-            </h2>
-
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {list.length} products available
-            </p>
-          </div>
-
-          {/* SORTING */}
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-            aria-label="Sort products"
-          >
-            <option value="rel">Recommended</option>
-            <option value="low">Price: Low to High</option>
-            <option value="high">Price: High to Low</option>
-            <option value="rating">Top Rated</option>
-          </select>
-        </div>
-
-        {/* PRODUCT GRID */}
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {list.length === 0 && (
-            <p className="col-span-full py-16 text-center text-gray-500 dark:text-gray-400">
-              No products found. Try another search or category.
-            </p>
-          )}
-
-          {list.map((p) => (
-            <article
-              key={p.id}
-              className="group overflow-hidden rounded-lg border border-gray-200 bg-white transition hover:-translate-y-1 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900"
-            >
-              {/* PRODUCT IMAGE */}
-              <div className="relative">
-                <ProductImage
-                  product={p}
-                  className="h-48 sm:h-64"
-                />
-
-                {/* WISHLIST BUTTON */}
-                <button
-                  type="button"
-                  onClick={() => toggleWish(p.id)}
-                  aria-label={
-                    wish.includes(p.id)
-                      ? "Remove from wishlist"
-                      : "Add to wishlist"
-                  }
-                  className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-lg shadow-sm dark:bg-gray-900/90"
-                >
-                  {wish.includes(p.id) ? "❤️" : "🤍"}
-                </button>
-
-                {/* RATING */}
-                <span className="absolute bottom-3 left-3 z-10 rounded bg-white/90 px-2 py-1 text-xs font-semibold dark:bg-gray-900/90">
-                  ★ {p.rating}
-                </span>
-              </div>
-
-              {/* PRODUCT DETAILS */}
-              <div className="p-3">
-                <h3 className="truncate text-sm font-bold text-gray-900 dark:text-white">
-                  {p.brand}
-                </h3>
-
-                <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
-                  {p.name}
-                </p>
-
-                <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
-                  <b className="text-gray-900 dark:text-white">
-                    {inr(p.price)}
-                  </b>
-
-                  <s className="text-gray-400">
-                    {inr(p.mrp)}
-                  </s>
-
-                  {p.mrp > 0 && (
-                    <span className="font-semibold text-rose-600">
-                      ({getDiscount(p)}% off)
-                    </span>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => add(p.id)}
-                  className="mt-4 w-full rounded bg-rose-600 py-2.5 text-xs font-bold text-white transition hover:bg-rose-700"
-                >
-                  ADD TO BAG
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      </main>
+      {/* TRENDING NOW */}
+      <TrendingNow
+        products={list}
+        wish={wish}
+        onAdd={add}
+        onWish={toggleWish}
+        sort={sort}
+        setSort={setSort}
+        cat={cat}
+      />
 
       {/* BAG BACKDROP */}
       {open && (
@@ -571,13 +568,11 @@ export default function Store() {
               key={p.id}
               className="flex items-center gap-3 border-b border-gray-200 py-4 dark:border-gray-800"
             >
-              {/* PRODUCT IMAGE */}
               <ProductImage
                 product={p}
                 className="h-16 w-16 shrink-0 rounded"
               />
 
-              {/* PRODUCT INFORMATION */}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold dark:text-white">
                   {p.brand}
@@ -621,26 +616,25 @@ export default function Store() {
         </div>
 
         {/* DRAWER FOOTER */}
-        <div className="border-t border-gray-200 p-5 dark:border-gray-800">
-          <div className="mb-4 flex justify-between text-lg font-bold dark:text-white">
-            <span>Total Amount</span>
-            <span>{inr(total)}</span>
-          </div>
+        
+{/* DRAWER FOOTER */}
+{count > 0 && (
+  <div className="border-t border-gray-200 p-5 dark:border-gray-800">
+    <div className="mb-4 flex justify-between text-lg font-bold dark:text-white">
+      <span>Total Amount</span>
+      <span>{inr(total)}</span>
+    </div>
 
-          <button
-            type="button"
-            onClick={() =>
-              alert(
-                count
-                  ? "Demo only: connect a backend to place orders."
-                  : "Your bag is empty."
-              )
-            }
-            className="w-full rounded bg-rose-600 py-3 font-bold text-white transition hover:bg-rose-700"
-          >
-            PLACE ORDER
-          </button>
-        </div>
+    <button
+      type="button"
+      onClick={handlePlaceOrder}
+      className="w-full rounded bg-rose-600 py-3 font-bold text-white transition hover:bg-rose-700"
+    >
+      PLACE ORDER
+    </button>
+  </div>
+)}
+
       </aside>
 
       {/* FOOTER */}

@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { SITE_CONFIG } from "../lib/siteConfig";
 
 export default function Navbar({
@@ -12,10 +13,11 @@ export default function Navbar({
   wishCount = 0,
   bagCount = 0,
   onBagClick,
-  onWishlistClick,
   onThemeToggle,
   isDark = false,
 }) {
+  const router = useRouter();
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState(null);
   const [mobileCategory, setMobileCategory] = useState(null);
@@ -50,10 +52,18 @@ export default function Navbar({
     setActiveMenu(null);
     setMobileOpen(false);
 
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    router.push("/");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleWishlistClick = () => {
+    setMobileOpen(false);
+    router.push("/wishlist");
+  };
+
+  const handleProfileClick = () => {
+    setMobileOpen(false);
+    router.push("/profile");;
   };
 
   return (
@@ -63,7 +73,6 @@ export default function Navbar({
     >
       {/* MAIN NAVBAR */}
       <div className="relative mx-auto flex h-[76px] max-w-[1600px] items-center gap-5 px-4 lg:px-8">
-
         {/* LOGO */}
         <button
           type="button"
@@ -87,11 +96,10 @@ export default function Navbar({
                   setActiveMenu(hasMenu ? item.category : null)
                 }
                 onClick={() => handleCategory(item.category)}
-                className={`relative flex h-full items-center text-[12px] font-extrabold tracking-wide transition hover:text-rose-600 ${
-                  cat === item.category || activeMenu === item.category
+                className={`relative flex h-full items-center text-[12px] font-extrabold tracking-wide transition hover:text-rose-600 ${cat === item.category || activeMenu === item.category
                     ? "text-rose-600"
                     : "text-gray-800 dark:text-gray-200"
-                }`}
+                  }`}
               >
                 {item.label}
 
@@ -111,7 +119,6 @@ export default function Navbar({
 
         {/* DESKTOP SEARCH */}
         <div className="hidden min-w-0 max-w-[360px] flex-1 items-center rounded-md bg-gray-100 px-3 py-3 focus-within:bg-white focus-within:ring-1 focus-within:ring-rose-300 lg:flex dark:bg-gray-800 dark:focus-within:bg-gray-900">
-
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -134,7 +141,6 @@ export default function Navbar({
 
         {/* ACTION BUTTONS */}
         <div className="ml-auto flex shrink-0 items-center gap-3 sm:gap-6">
-
           {/* THEME */}
           <button
             type="button"
@@ -143,15 +149,28 @@ export default function Navbar({
             className="flex flex-col items-center gap-1 text-gray-800 hover:text-rose-600 dark:text-gray-200"
           >
             {isDark ? (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                className="h-5 w-5"
+              >
                 <circle cx="12" cy="12" r="4" />
                 <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
               </svg>
             ) : (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                className="h-5 w-5"
+              >
                 <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />
               </svg>
             )}
+
             <span className="hidden text-[11px] font-bold sm:block">
               {isDark ? "Light" : "Dark"}
             </span>
@@ -160,24 +179,39 @@ export default function Navbar({
           {/* PROFILE */}
           <button
             type="button"
+            onClick={handleProfileClick}
             aria-label="Profile"
             className="flex flex-col items-center gap-1 text-gray-800 hover:text-rose-600 dark:text-gray-200"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              className="h-5 w-5"
+            >
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
             </svg>
-            <span className="hidden text-[11px] font-bold sm:block">Profile</span>
+            <span className="hidden text-[11px] font-bold sm:block">
+              Profile
+            </span>
           </button>
 
           {/* WISHLIST */}
           <button
             type="button"
-            onClick={onWishlistClick}
+            onClick={handleWishlistClick}
             aria-label="Wishlist"
             className="relative flex flex-col items-center gap-1 text-gray-800 hover:text-rose-600 dark:text-gray-200"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              className="h-5 w-5"
+            >
               <path d="M20.8 8.7c0 5.2-8.8 11-8.8 11S3.2 13.9 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z" />
             </svg>
 
@@ -187,7 +221,9 @@ export default function Navbar({
               </span>
             )}
 
-            <span className="hidden text-[11px] font-bold sm:block">Wishlist</span>
+            <span className="hidden text-[11px] font-bold sm:block">
+              Wishlist
+            </span>
           </button>
 
           {/* BAG */}
@@ -197,7 +233,13 @@ export default function Navbar({
             aria-label="Shopping bag"
             className="relative flex flex-col items-center gap-1 text-gray-800 hover:text-rose-600 dark:text-gray-200"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              className="h-5 w-5"
+            >
               <path d="M5 8h14l1 13H4L5 8Z" />
               <path d="M9 9V6a3 3 0 0 1 6 0v3" />
             </svg>
@@ -208,7 +250,9 @@ export default function Navbar({
               </span>
             )}
 
-            <span className="hidden text-[11px] font-bold sm:block">Bag</span>
+            <span className="hidden text-[11px] font-bold sm:block">
+              Bag
+            </span>
           </button>
 
           {/* MOBILE MENU */}
@@ -219,7 +263,13 @@ export default function Navbar({
             aria-expanded={mobileOpen}
             className="text-gray-900 dark:text-white xl:hidden"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-6 w-6">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              className="h-6 w-6"
+            >
               {mobileOpen ? (
                 <path d="m6 6 12 12M18 6 6 18" />
               ) : (
@@ -238,10 +288,7 @@ export default function Navbar({
         >
           <div className="mx-auto grid max-w-[1250px] grid-cols-4 gap-8 px-10 py-8">
             {megaMenu[activeMenu].map((column, index) => (
-              <div
-                key={column.title}
-                className={index % 2 === 0 ? "" : "bg-gray-50 dark:bg-gray-800/50"}
-              >
+              <div key={column.title}>
                 <h3 className="mb-4 text-xs font-extrabold uppercase tracking-wide text-rose-600">
                   {column.title}
                 </h3>
@@ -296,17 +343,18 @@ export default function Navbar({
             const isExpanded = mobileCategory === item.category;
 
             return (
-              <div key={item.label} className="border-b border-gray-100 dark:border-gray-800">
-
+              <div
+                key={item.label}
+                className="border-b border-gray-100 dark:border-gray-800"
+              >
                 <div className="flex items-center justify-between">
                   <button
                     type="button"
                     onClick={() => handleCategory(item.category)}
-                    className={`py-3 text-left text-sm font-bold ${
-                      cat === item.category
+                    className={`py-3 text-left text-sm font-bold ${cat === item.category
                         ? "text-rose-600"
                         : "text-gray-800 dark:text-gray-200"
-                    }`}
+                      }`}
                   >
                     {item.label}
                   </button>
@@ -315,7 +363,9 @@ export default function Navbar({
                     <button
                       type="button"
                       onClick={() =>
-                        setMobileCategory(isExpanded ? null : item.category)
+                        setMobileCategory(
+                          isExpanded ? null : item.category
+                        )
                       }
                       aria-label={`Expand ${item.label} menu`}
                       aria-expanded={isExpanded}

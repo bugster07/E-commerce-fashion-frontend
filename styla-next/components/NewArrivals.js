@@ -1,16 +1,31 @@
 
 "use client";
 
+import { useEffect, useState } from "react";
 import { PRODUCTS } from "../lib/data";
 
-const inr = (n) => "₹" + n.toLocaleString("en-IN");
+const inr = (n) => "₹" + Number(n).toLocaleString("en-IN");
 
-export default function NewArrivals({
-  wish = [],
-  onAdd,
-  onWish,
-}) {
+export default function NewArrivals({ wish = [], onAdd, onWish }) {
   const newProducts = [...PRODUCTS].slice(-5).reverse();
+
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    if (newProducts.length <= 4) return;
+
+    const interval = setInterval(() => {
+      setActiveIndex((current) => (current + 1) % newProducts.length);
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [newProducts.length]);
+
+  const visibleProducts = Array.from(
+    { length: Math.min(4, newProducts.length) },
+    (_, index) =>
+      newProducts[(activeIndex + index) % newProducts.length]
+  );
 
   const getDiscount = (product) => {
     if (!product.mrp || product.mrp <= product.price) return 0;
@@ -20,10 +35,22 @@ export default function NewArrivals({
     );
   };
 
+  const nextSlide = () => {
+    setActiveIndex((current) => (current + 1) % newProducts.length);
+  };
+
+  const previousSlide = () => {
+    setActiveIndex(
+      (current) =>
+        (current - 1 + newProducts.length) % newProducts.length
+    );
+  };
+
   return (
     <section className="mx-auto max-w-[1500px] px-4 py-12 lg:px-8">
-      {/* Heading */}
-      <div className="mb-8 flex items-end justify-between gap-3">
+
+      {/* HEADER */}
+      <div className="mb-8 flex items-end justify-between gap-4">
         <div>
           <p className="mb-2 text-[10px] font-extrabold tracking-[0.3em] text-rose-600 sm:text-xs">
             JUST DROPPED
@@ -38,28 +65,47 @@ export default function NewArrivals({
           </p>
         </div>
 
-        <span className="hidden text-xs font-bold tracking-wider text-rose-600 sm:block">
-          NEW COLLECTION →
-        </span>
+        {/* NAVIGATION */}
+        {newProducts.length > 4 && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={previousSlide}
+              aria-label="Previous products"
+              className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+            >
+              ←
+            </button>
+
+            <button
+              type="button"
+              onClick={nextSlide}
+              aria-label="Next products"
+              className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+            >
+              →
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Products */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
-        {newProducts.map((p) => (
+      {/* FOUR PRODUCT CARDS */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+        {visibleProducts.map((p) => (
           <article
             key={p.id}
             className="group overflow-hidden rounded-xl border border-gray-100 bg-white transition duration-300 hover:-translate-y-1 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900"
           >
-            {/* Product Image */}
+            {/* PRODUCT IMAGE */}
             <div
-              className={`relative h-44 overflow-hidden bg-gradient-to-br sm:h-60 ${p.g}`}
+              className={`relative h-44 overflow-hidden bg-gradient-to-br sm:h-60 ${
+                p.g || "from-gray-100 to-gray-200"
+              }`}
             >
-              {/* Fallback Emoji */}
               <div className="absolute inset-0 flex items-center justify-center text-6xl sm:text-7xl">
-                {p.e}
+                {p.e || "👕"}
               </div>
 
-              {/* Actual Product Photo */}
               {p.image && (
                 <img
                   src={p.image}
@@ -76,7 +122,7 @@ export default function NewArrivals({
                 NEW
               </span>
 
-              {/* Wishlist */}
+              {/* WISHLIST */}
               <button
                 type="button"
                 onClick={() => onWish?.(p.id)}
@@ -90,13 +136,13 @@ export default function NewArrivals({
                 {wish.includes(p.id) ? "❤️" : "🤍"}
               </button>
 
-              {/* Rating */}
+              {/* RATING */}
               <span className="absolute bottom-2 left-2 z-10 rounded bg-white/90 px-2 py-1 text-[10px] font-bold text-gray-800">
                 ★ {p.rating}
               </span>
             </div>
 
-            {/* Details */}
+            {/* PRODUCT DETAILS */}
             <div className="p-3">
               <h3 className="truncate text-sm font-extrabold text-[#282C3F] dark:text-white">
                 {p.brand}
@@ -106,7 +152,6 @@ export default function NewArrivals({
                 {p.name}
               </p>
 
-              {/* Pricing */}
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <b className="text-sm text-gray-900 dark:text-white">
                   {inr(p.price)}
@@ -125,7 +170,7 @@ export default function NewArrivals({
                 )}
               </div>
 
-              {/* Add to Bag */}
+              {/* ADD TO BAG */}
               <button
                 type="button"
                 onClick={() => onAdd?.(p.id)}
@@ -137,6 +182,25 @@ export default function NewArrivals({
           </article>
         ))}
       </div>
+
+      {/* INDICATORS */}
+      {newProducts.length > 4 && (
+        <div className="mt-6 flex justify-center gap-2">
+          {newProducts.map((product, index) => (
+            <button
+              key={product.id}
+              type="button"
+              onClick={() => setActiveIndex(index)}
+              aria-label={`Show products starting at ${index + 1}`}
+              className={`h-2 rounded-full transition-all duration-300 ${
+                activeIndex === index
+                  ? "w-8 bg-rose-600"
+                  : "w-2 bg-gray-300 dark:bg-gray-700"
+              }`}
+            />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

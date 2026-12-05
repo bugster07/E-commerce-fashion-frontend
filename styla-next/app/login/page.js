@@ -1,0 +1,146 @@
+
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import AuthLayout from "../../components/AuthLayout";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [message, setMessage] = useState("");
+
+  function handleSubmit(event) {
+    event.preventDefault();
+
+    const formData = new FormData(event.currentTarget);
+    const email = formData.get("email")?.toString().trim();
+    const password = formData.get("password")?.toString();
+
+    if (!email || !password) {
+      setMessage("Please enter your email and password.");
+      return;
+    }
+
+    try {
+      // FRONTEND DEMO LOGIN
+      localStorage.setItem("styla_logged_in", "true");
+      localStorage.setItem("styla_user", JSON.stringify({ email }));
+
+      // Redirect to the requested page after login
+      const redirect = searchParams.get("redirect") || "/";
+
+      // Prevent redirects to external websites
+      const safeRedirect = redirect.startsWith("/") && !redirect.startsWith("//")
+        ? redirect
+        : "/";
+
+      router.replace(safeRedirect);
+    } catch (error) {
+      console.error("Login failed:", error);
+      setMessage("Unable to sign in. Please try again.");
+    }
+  }
+
+  return (
+    <AuthLayout
+      mode="login"
+      title="Welcome back!"
+      subtitle="Sign in to your Styla account and continue exploring your style."
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div>
+          <label className="mb-2 block text-sm font-bold text-[#282C3F]">
+            Email Address
+          </label>
+
+          <input
+            type="email"
+            name="email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            required
+            className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#FF3F6C] focus:bg-white focus:ring-4 focus:ring-rose-100"
+          />
+        </div>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <label className="text-sm font-bold text-[#282C3F]">
+              Password
+            </label>
+
+            <Link
+              href="/forgot-password"
+              className="text-xs font-bold text-[#FF3F6C] hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
+
+          <div className="relative">
+            <input
+              type={showPassword ? "text" : "password"}
+              name="password"
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              required
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3.5 pr-20 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#FF3F6C] focus:bg-white focus:ring-4 focus:ring-rose-100"
+            />
+
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-500 hover:text-[#FF3F6C]"
+            >
+              {showPassword ? "HIDE" : "SHOW"}
+            </button>
+          </div>
+        </div>
+
+        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-gray-600">
+          <input
+            type="checkbox"
+            name="remember"
+            className="h-4 w-4 accent-[#FF3F6C]"
+          />
+          Remember me
+        </label>
+
+        <button
+          type="submit"
+          className="w-full rounded-xl bg-[#FF3F6C] py-4 text-sm font-extrabold tracking-wide text-white shadow-lg shadow-rose-200 transition hover:-translate-y-0.5 hover:bg-[#ed315d] hover:shadow-xl"
+        >
+          SIGN IN
+        </button>
+
+        {message && (
+          <p
+            role="alert"
+            className="rounded-lg bg-rose-50 p-3 text-xs leading-5 text-rose-700"
+          >
+            {message}
+          </p>
+        )}
+      </form>
+
+      <div className="my-7 flex items-center gap-4">
+        <div className="h-px flex-1 bg-gray-200" />
+        <span className="text-xs font-semibold text-gray-400">
+          NEW TO STYLA?
+        </span>
+        <div className="h-px flex-1 bg-gray-200" />
+      </div>
+
+      <Link
+        href="/signup"
+        className="block w-full rounded-xl border border-[#FF3F6C] py-3.5 text-center text-sm font-extrabold text-[#FF3F6C] transition hover:bg-rose-50"
+      >
+        CREATE AN ACCOUNT
+      </Link>
+    </AuthLayout>
+  );
+}
