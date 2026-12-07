@@ -1,12 +1,12 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthLayout from "../../components/AuthLayout";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -30,13 +30,14 @@ export default function LoginPage() {
       localStorage.setItem("styla_logged_in", "true");
       localStorage.setItem("styla_user", JSON.stringify({ email }));
 
-      // Redirect to the requested page after login
+      // Redirect to requested page after login
       const redirect = searchParams.get("redirect") || "/";
 
-      // Prevent redirects to external websites
-      const safeRedirect = redirect.startsWith("/") && !redirect.startsWith("//")
-        ? redirect
-        : "/";
+      // Prevent external redirects
+      const safeRedirect =
+        redirect.startsWith("/") && !redirect.startsWith("//")
+          ? redirect
+          : "/";
 
       router.replace(safeRedirect);
     } catch (error) {
@@ -52,6 +53,7 @@ export default function LoginPage() {
       subtitle="Sign in to your Styla account and continue exploring your style."
     >
       <form onSubmit={handleSubmit} className="space-y-5">
+        {/* EMAIL */}
         <div>
           <label className="mb-2 block text-sm font-bold text-[#282C3F]">
             Email Address
@@ -67,6 +69,7 @@ export default function LoginPage() {
           />
         </div>
 
+        {/* PASSWORD */}
         <div>
           <div className="mb-2 flex items-center justify-between">
             <label className="text-sm font-bold text-[#282C3F]">
@@ -101,6 +104,7 @@ export default function LoginPage() {
           </div>
         </div>
 
+        {/* REMEMBER ME */}
         <label className="flex cursor-pointer items-center gap-2.5 text-sm text-gray-600">
           <input
             type="checkbox"
@@ -110,6 +114,7 @@ export default function LoginPage() {
           Remember me
         </label>
 
+        {/* SIGN IN */}
         <button
           type="submit"
           className="w-full rounded-xl bg-[#FF3F6C] py-4 text-sm font-extrabold tracking-wide text-white shadow-lg shadow-rose-200 transition hover:-translate-y-0.5 hover:bg-[#ed315d] hover:shadow-xl"
@@ -117,6 +122,7 @@ export default function LoginPage() {
           SIGN IN
         </button>
 
+        {/* ERROR MESSAGE */}
         {message && (
           <p
             role="alert"
@@ -127,11 +133,14 @@ export default function LoginPage() {
         )}
       </form>
 
+      {/* SIGNUP LINK */}
       <div className="my-7 flex items-center gap-4">
         <div className="h-px flex-1 bg-gray-200" />
+
         <span className="text-xs font-semibold text-gray-400">
           NEW TO STYLA?
         </span>
+
         <div className="h-px flex-1 bg-gray-200" />
       </div>
 
@@ -142,5 +151,22 @@ export default function LoginPage() {
         CREATE AN ACCOUNT
       </Link>
     </AuthLayout>
+  );
+}
+
+// MAIN LOGIN PAGE
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-white">
+          <p className="text-sm font-semibold text-gray-500">
+            Loading login page...
+          </p>
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   );
 }
