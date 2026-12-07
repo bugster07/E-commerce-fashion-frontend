@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 const inr = (n) => "₹" + n.toLocaleString("en-IN");
 
@@ -46,7 +47,6 @@ export default function TrendingNow({
 }) {
   const [showAll, setShowAll] = useState(false);
 
-  // Collapse the grid whenever search/category results change
   useEffect(() => {
     setShowAll(false);
   }, [products]);
@@ -101,10 +101,16 @@ export default function TrendingNow({
           >
             {/* PRODUCT IMAGE */}
             <div className="relative">
-              <ProductImage
-                product={p}
-                className="h-48 sm:h-64"
-              />
+              <Link
+                href={`/product/${p.id}`}
+                aria-label={`View ${p.name} details`}
+                className="block"
+              >
+                <ProductImage
+                  product={p}
+                  className="h-48 cursor-pointer sm:h-64"
+                />
+              </Link>
 
               {/* WISHLIST */}
               <button
@@ -128,29 +134,34 @@ export default function TrendingNow({
 
             {/* PRODUCT DETAILS */}
             <div className="p-3">
-              <h3 className="truncate text-sm font-bold text-gray-900 dark:text-white">
-                {p.brand}
-              </h3>
+              <Link
+                href={`/product/${p.id}`}
+                className="block"
+              >
+                <h3 className="truncate text-sm font-bold text-gray-900 hover:text-rose-600 dark:text-white">
+                  {p.brand}
+                </h3>
 
-              <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
-                {p.name}
-              </p>
+                <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
+                  {p.name}
+                </p>
 
-              <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
-                <b className="text-gray-900 dark:text-white">
-                  {inr(p.price)}
-                </b>
+                <div className="mt-2 flex flex-wrap items-center gap-1 text-xs">
+                  <b className="text-gray-900 dark:text-white">
+                    {inr(p.price)}
+                  </b>
 
-                <s className="text-gray-400">
-                  {inr(p.mrp)}
-                </s>
+                  <s className="text-gray-400">
+                    {inr(p.mrp)}
+                  </s>
 
-                {p.mrp > 0 && (
-                  <span className="font-semibold text-rose-600">
-                    ({getDiscount(p)}% off)
-                  </span>
-                )}
-              </div>
+                  {p.mrp > 0 && (
+                    <span className="font-semibold text-rose-600">
+                      ({getDiscount(p)}% off)
+                    </span>
+                  )}
+                </div>
+              </Link>
 
               {/* ADD TO BAG */}
               <button

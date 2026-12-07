@@ -12,14 +12,10 @@ import TopBrands from "./TopBrands";
 import BestOfFashion from "./BestOfFashion";
 import NewArrivals from "./NewArrivals";
 import TrendingNow from "./TrendingNow";
+import DealsOfTheDay from "./DealsOfTheDay";
 import Footer from "./Footer";
 
 const inr = (n) => "₹" + n.toLocaleString("en-IN");
-
-const getDiscount = (product) => {
-  if (!product.mrp || product.mrp <= product.price) return 0;
-  return Math.round((1 - product.price / product.mrp) * 100);
-};
 
 function ProductImage({ product, className = "" }) {
   return (
@@ -59,9 +55,6 @@ export default function Store() {
   const [ready, setReady] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
-  // DEALS CAROUSEL STATE
-  const [dealIndex, setDealIndex] = useState(0);
-
   // LOAD SAVED DATA, THEME AND CHECKOUT REDIRECT
   useEffect(() => {
     try {
@@ -97,7 +90,6 @@ export default function Store() {
       if (params.get("checkout") === "1") {
         setOpen(true);
 
-        // Remove checkout query from URL
         window.history.replaceState({}, "", "/");
       }
     } catch (error) {
@@ -150,45 +142,6 @@ export default function Store() {
 
     return filtered;
   }, [cat, q, sort]);
-
-  // DEALS OF THE DAY
-  const dealProducts = useMemo(() => {
-    return [...PRODUCTS]
-      .filter((p) => p.mrp > p.price)
-      .sort((a, b) => getDiscount(b) - getDiscount(a))
-      .slice(0, 5);
-  }, []);
-
-  // AUTOMATIC DEAL ROTATION
-  useEffect(() => {
-    if (dealProducts.length <= 4) return;
-
-    const interval = setInterval(() => {
-      setDealIndex((current) => (current + 1) % dealProducts.length);
-    }, 3000);
-
-    return () => clearInterval(interval);
-  }, [dealProducts.length]);
-
-  // FOUR VISIBLE DEAL PRODUCTS
-  const visibleDeals = Array.from(
-    { length: Math.min(4, dealProducts.length) },
-    (_, index) =>
-      dealProducts[(dealIndex + index) % dealProducts.length]
-  );
-
-  // NEXT DEAL
-  const nextDeal = () => {
-    setDealIndex((current) => (current + 1) % dealProducts.length);
-  };
-
-  // PREVIOUS DEAL
-  const previousDeal = () => {
-    setDealIndex(
-      (current) =>
-        (current - 1 + dealProducts.length) % dealProducts.length
-    );
-  };
 
   // SHOPPING BAG ITEMS
   const items = Object.entries(bag)
@@ -325,154 +278,12 @@ export default function Store() {
       <CategoryShowcase onSelect={handleCategorySelect} />
 
       {/* DEALS OF THE DAY */}
-      {dealProducts.length > 0 && (
-        <section className="mx-auto max-w-[1500px] px-4 py-10 lg:px-8">
-          <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="mb-2 text-[10px] font-extrabold tracking-[0.3em] text-rose-600 sm:text-xs">
-                LIMITED TIME OFFERS
-              </p>
-
-              <h2 className="text-2xl font-black tracking-tight text-[#282C3F] dark:text-white sm:text-3xl">
-                Deals of the Day
-              </h2>
-
-              <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                Grab your favourites before these deals are gone.
-              </p>
-            </div>
-
-            {/* CAROUSEL CONTROLS */}
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setCat("All");
-                  setQ("");
-
-                  document.getElementById("products")?.scrollIntoView({
-                    behavior: "smooth",
-                  });
-                }}
-                className="text-xs font-extrabold tracking-wider text-rose-600 transition hover:text-rose-700"
-              >
-                VIEW ALL PRODUCTS →
-              </button>
-
-              {dealProducts.length > 4 && (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={previousDeal}
-                    aria-label="Previous deals"
-                    className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                  >
-                    ←
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={nextDeal}
-                    aria-label="Next deals"
-                    className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                  >
-                    →
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* FOUR VISIBLE PRODUCT CARDS */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
-            {visibleDeals.map((p) => (
-              <article
-                key={p.id}
-                className="group overflow-hidden rounded-xl border border-gray-100 bg-white transition duration-300 hover:-translate-y-1 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900"
-              >
-                <div className="relative">
-                  <ProductImage
-                    product={p}
-                    className="h-44 sm:h-60"
-                  />
-
-                  <span className="absolute bottom-3 left-3 z-10 rounded bg-rose-600 px-2 py-1 text-[10px] font-extrabold text-white">
-                    {getDiscount(p)}% OFF
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => toggleWish(p.id)}
-                    aria-label={
-                      wish.includes(p.id)
-                        ? "Remove from wishlist"
-                        : "Add to wishlist"
-                    }
-                    className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-base shadow-sm transition hover:scale-110"
-                  >
-                    {wish.includes(p.id) ? "❤️" : "🤍"}
-                  </button>
-
-                  <span className="absolute bottom-3 right-3 z-10 rounded bg-white/90 px-2 py-1 text-[10px] font-bold text-gray-800">
-                    ★ {p.rating}
-                  </span>
-                </div>
-
-                <div className="p-3">
-                  <h3 className="truncate text-sm font-extrabold text-[#282C3F] dark:text-white">
-                    {p.brand}
-                  </h3>
-
-                  <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
-                    {p.name}
-                  </p>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-extrabold text-gray-900 dark:text-white">
-                      {inr(p.price)}
-                    </span>
-
-                    <s className="text-[10px] text-gray-400">
-                      {inr(p.mrp)}
-                    </s>
-                  </div>
-
-                  <p className="mt-1 text-[10px] font-bold text-rose-600">
-                    You save {inr(p.mrp - p.price)}
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={() => add(p.id)}
-                    className="mt-3 w-full rounded-md bg-[#282C3F] py-2.5 text-[10px] font-extrabold tracking-wider text-white transition hover:bg-rose-600 sm:text-xs"
-                  >
-                    ADD TO BAG
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          {/* CAROUSEL INDICATORS */}
-          {dealProducts.length > 4 && (
-            <div className="mt-6 flex justify-center gap-2">
-              {dealProducts.map((product, index) => (
-                <button
-                  key={product.id}
-                  type="button"
-                  onClick={() => setDealIndex(index)}
-                  aria-label={`Show deal starting from product ${index + 1}`}
-                  className={`h-2 rounded-full transition-all duration-300 ${
-                    dealIndex === index
-                      ? "w-8 bg-rose-600"
-                      : "w-2 bg-gray-300 dark:bg-gray-700"
-                  }`}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      <DealsOfTheDay
+        products={PRODUCTS}
+        wish={wish}
+        onAdd={add}
+        onWish={toggleWish}
+      />
 
       {/* TOP BRANDS */}
       <TopBrands
@@ -616,25 +427,22 @@ export default function Store() {
         </div>
 
         {/* DRAWER FOOTER */}
-        
-{/* DRAWER FOOTER */}
-{count > 0 && (
-  <div className="border-t border-gray-200 p-5 dark:border-gray-800">
-    <div className="mb-4 flex justify-between text-lg font-bold dark:text-white">
-      <span>Total Amount</span>
-      <span>{inr(total)}</span>
-    </div>
+        {count > 0 && (
+          <div className="border-t border-gray-200 p-5 dark:border-gray-800">
+            <div className="mb-4 flex justify-between text-lg font-bold dark:text-white">
+              <span>Total Amount</span>
+              <span>{inr(total)}</span>
+            </div>
 
-    <button
-      type="button"
-      onClick={handlePlaceOrder}
-      className="w-full rounded bg-rose-600 py-3 font-bold text-white transition hover:bg-rose-700"
-    >
-      PLACE ORDER
-    </button>
-  </div>
-)}
-
+            <button
+              type="button"
+              onClick={handlePlaceOrder}
+              className="w-full rounded bg-rose-600 py-3 font-bold text-white transition hover:bg-rose-700"
+            >
+              PLACE ORDER
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* FOOTER */}

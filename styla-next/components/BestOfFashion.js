@@ -6,6 +6,18 @@ import { SITE_CONFIG } from "../lib/siteConfig";
 export default function BestOfFashion({ onSelect }) {
   const categories = SITE_CONFIG.categoryCards || [];
 
+  const handleExplore = (categoryName) => {
+    onSelect?.(categoryName);
+
+    // Scroll to the product listing
+    setTimeout(() => {
+      document.getElementById("products")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 100);
+  };
+
   return (
     <section className="mx-auto max-w-[1500px] px-4 py-12 lg:px-8">
       {/* Heading */}
@@ -29,7 +41,7 @@ export default function BestOfFashion({ onSelect }) {
           <button
             key={category.name}
             type="button"
-            onClick={() => onSelect?.(category.name)}
+            onClick={() => handleExplore(category.name)}
             className="group relative h-[260px] overflow-hidden rounded-xl bg-gray-200 text-left sm:h-[320px] lg:h-[360px]"
           >
             <img
@@ -56,6 +68,7 @@ export default function BestOfFashion({ onSelect }) {
 
               <span className="mt-4 inline-flex items-center gap-2 text-xs font-extrabold tracking-wider">
                 EXPLORE NOW
+
                 <span className="transition-transform group-hover:translate-x-2">
                   →
                 </span>

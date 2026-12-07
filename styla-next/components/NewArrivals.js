@@ -1,6 +1,7 @@
 
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PRODUCTS } from "../lib/data";
 
@@ -89,7 +90,7 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
         )}
       </div>
 
-      {/* FOUR PRODUCT CARDS */}
+      {/* PRODUCT CARDS */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         {visibleProducts.map((p) => (
           <article
@@ -102,23 +103,29 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
                 p.g || "from-gray-100 to-gray-200"
               }`}
             >
-              <div className="absolute inset-0 flex items-center justify-center text-6xl sm:text-7xl">
-                {p.e || "👕"}
-              </div>
+              <Link
+                href={`/product/${p.id}`}
+                aria-label={`View ${p.name} details`}
+                className="absolute inset-0 block"
+              >
+                <div className="absolute inset-0 flex items-center justify-center text-6xl sm:text-7xl">
+                  {p.e || "👕"}
+                </div>
 
-              {p.image && (
-                <img
-                  src={p.image}
-                  alt={p.name}
-                  loading="lazy"
-                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
-                />
-              )}
+                {p.image && (
+                  <img
+                    src={p.image}
+                    alt={p.name}
+                    loading="lazy"
+                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                )}
+              </Link>
 
-              <span className="absolute left-2 top-2 z-10 rounded bg-emerald-600 px-2 py-1 text-[9px] font-extrabold tracking-wider text-white">
+              <span className="pointer-events-none absolute left-2 top-2 z-10 rounded bg-emerald-600 px-2 py-1 text-[9px] font-extrabold tracking-wider text-white">
                 NEW
               </span>
 
@@ -131,44 +138,49 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
                     ? "Remove from wishlist"
                     : "Add to wishlist"
                 }
-                className="absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-white/90 text-base shadow-sm transition hover:scale-110"
+                className="absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-white/90 text-base shadow-sm transition hover:scale-110"
               >
                 {wish.includes(p.id) ? "❤️" : "🤍"}
               </button>
 
               {/* RATING */}
-              <span className="absolute bottom-2 left-2 z-10 rounded bg-white/90 px-2 py-1 text-[10px] font-bold text-gray-800">
+              <span className="pointer-events-none absolute bottom-2 left-2 z-10 rounded bg-white/90 px-2 py-1 text-[10px] font-bold text-gray-800">
                 ★ {p.rating}
               </span>
             </div>
 
             {/* PRODUCT DETAILS */}
             <div className="p-3">
-              <h3 className="truncate text-sm font-extrabold text-[#282C3F] dark:text-white">
-                {p.brand}
-              </h3>
+              <Link
+                href={`/product/${p.id}`}
+                className="block"
+              >
+                <h3 className="truncate text-sm font-extrabold text-[#282C3F] hover:text-rose-600 dark:text-white">
+                  {p.brand}
+                </h3>
 
-              <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
-                {p.name}
-              </p>
+                <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
+                  {p.name}
+                </p>
 
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <b className="text-sm text-gray-900 dark:text-white">
-                  {inr(p.price)}
-                </b>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <b className="text-sm text-gray-900 dark:text-white">
+                    {inr(p.price)}
+                  </b>
 
-                {p.mrp > p.price && (
-                  <>
-                    <s className="text-[10px] text-gray-400">
-                      {inr(p.mrp)}
-                    </s>
+                  {p.mrp > p.price && (
+                    <>
+                      <s className="text-[10px] text-gray-400">
+                        {inr(p.mrp)}
+                      </s>
 
-                    <span className="text-[10px] font-bold text-rose-600">
-                      {getDiscount(p)}% OFF
-                    </span>
-                  </>
-                )}
-              </div>
+                      <span className="text-[10px] font-bold text-rose-600">
+                        {getDiscount(p)}% OFF
+                      </span>
+                    </>
+                  )}
+                </div>
+              </Link>
 
               {/* ADD TO BAG */}
               <button
