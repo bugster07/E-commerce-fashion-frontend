@@ -42,29 +42,32 @@ function BrandCard({ brand, onSelect }) {
       type="button"
       onClick={() => onSelect?.(brand.name)}
       aria-label={`Explore ${brand.name} collection`}
-      className="group relative flex h-[125px] w-[180px] flex-none flex-col items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white px-4 py-4 transition-all duration-300 hover:border-rose-300 hover:shadow-lg sm:h-[140px] sm:w-[210px] lg:w-[250px] dark:border-gray-800 dark:bg-white"
+      className="group relative flex h-[72px] w-[90px] flex-none flex-col items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-white px-1.5 py-2 transition-all duration-300 hover:border-rose-300 hover:shadow-lg sm:h-[110px] sm:w-[145px] sm:px-3 sm:py-3 sm:rounded-xl lg:h-[140px] lg:w-[220px] lg:px-4 lg:py-4 dark:border-gray-800 dark:bg-white"
     >
-      <div className="flex h-16 w-full items-center justify-center">
+      {/* BRAND LOGO */}
+      <div className="flex h-9 w-full items-center justify-center sm:h-14">
         <img
           src={brand.logo}
           alt={`${brand.name} logo`}
           loading="lazy"
-          className="max-h-12 max-w-[140px] object-contain transition-transform duration-300 group-hover:scale-110 sm:max-w-[160px]"
+          className="max-h-6 max-w-[65px] object-contain transition-transform duration-300 group-hover:scale-110 sm:max-h-10 sm:max-w-[110px] lg:max-h-12 lg:max-w-[140px]"
           onError={(event) => {
             event.currentTarget.style.display = "none";
             event.currentTarget.nextElementSibling?.classList.remove("hidden");
           }}
         />
 
-        <span className="hidden text-xl font-black text-gray-900">
+        <span className="hidden text-xs font-black text-gray-900 sm:text-base lg:text-xl">
           {brand.name}
         </span>
       </div>
 
-      <span className="mt-3 text-[9px] font-extrabold tracking-[0.2em] text-rose-600">
+      {/* EXPLORE TEXT */}
+      <span className="mt-1.5 whitespace-nowrap text-[6px] font-extrabold tracking-[0.1em] text-rose-600 sm:mt-2 sm:text-[8px] sm:tracking-[0.15em] lg:mt-3 lg:text-[9px] lg:tracking-[0.2em]">
         EXPLORE COLLECTION
       </span>
 
+      {/* BOTTOM HOVER LINE */}
       <span className="absolute bottom-0 left-0 h-[3px] w-0 bg-rose-600 transition-all duration-300 group-hover:w-full" />
     </button>
   );
@@ -75,19 +78,19 @@ export default function TopBrands({ onSelect }) {
   const marqueeBrands = [...BRANDS, ...BRANDS];
 
   return (
-    <section className="mx-auto max-w-[1500px] overflow-hidden py-12">
+    <section className="mx-auto max-w-[1500px] overflow-hidden py-7 sm:py-10 lg:py-12">
 
       {/* SECTION HEADER */}
-      <div className="mb-7 px-4 lg:px-8">
-        <p className="mb-2 text-[10px] font-extrabold tracking-[0.3em] text-rose-600 sm:text-xs">
+      <div className="mb-5 px-4 sm:mb-7 lg:px-8">
+        <p className="mb-1 text-[9px] font-extrabold tracking-[0.2em] text-rose-600 sm:mb-2 sm:text-xs sm:tracking-[0.3em]">
           THE BRANDS YOU LOVE
         </p>
 
-        <h2 className="text-2xl font-black tracking-tight text-[#282C3F] dark:text-white sm:text-3xl">
+        <h2 className="text-xl font-black tracking-tight text-[#282C3F] dark:text-white sm:text-2xl lg:text-3xl">
           Top Brands
         </h2>
 
-        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 sm:mt-2 sm:text-sm">
           Explore collections from your favourite fashion brands.
         </p>
       </div>
@@ -96,13 +99,12 @@ export default function TopBrands({ onSelect }) {
       <div className="relative overflow-hidden">
 
         {/* LEFT FADE */}
-        <div className="pointer-events-none absolute left-0 top-0 z-10 h-full w-8 bg-gradient-to-r from-gray-50 to-transparent dark:from-gray-950 sm:w-12" />
+        <div className="pointer-events-none absolute left-0 top-0 z-10 h-full w-5 bg-gradient-to-r from-gray-50 to-transparent dark:from-gray-950 sm:w-10 lg:w-12" />
 
         {/* RIGHT FADE */}
-        <div className="pointer-events-none absolute right-0 top-0 z-10 h-full w-8 bg-gradient-to-l from-gray-50 to-transparent dark:from-gray-950 sm:w-12" />
+        <div className="pointer-events-none absolute right-0 top-0 z-10 h-full w-5 bg-gradient-to-l from-gray-50 to-transparent dark:from-gray-950 sm:w-10 lg:w-12" />
 
-        <div className="brand-marquee flex w-max gap-3 px-2 sm:gap-4">
-
+        <div className="brand-marquee flex w-max gap-2 px-2 sm:gap-3 lg:gap-4">
           {marqueeBrands.map((brand, index) => (
             <BrandCard
               key={`${brand.name}-${index}`}
@@ -110,7 +112,6 @@ export default function TopBrands({ onSelect }) {
               onSelect={onSelect}
             />
           ))}
-
         </div>
       </div>
 
