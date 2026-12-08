@@ -1,5 +1,4 @@
-
-import Navbar from "./Navbar";
+import StaticPageNavbar from "./StaticPageNavbar";
 import Footer from "./Footer";
 
 const sections = [
@@ -50,17 +49,7 @@ const sections = [
 export default function CancellationPolicyPage() {
   return (
     <main className="min-h-screen bg-white text-[#282C3F]">
-      <Navbar
-        cat="All"
-        setCat={() => {}}
-        q=""
-        setQ={() => {}}
-        wishCount={0}
-        bagCount={0}
-        onBagClick={() => (window.location.href = "/cart")}
-        isDark={false}
-        onThemeToggle={() => {}}
-      />
+      <StaticPageNavbar />
 
       {/* Hero */}
       <section className="bg-[#FFF0F4] px-5 py-16 text-center md:py-20">
@@ -87,10 +76,12 @@ export default function CancellationPolicyPage() {
         <div className="rounded-2xl border border-pink-100 bg-[#FFFAFB] p-6 md:p-8">
           <div className="flex items-start gap-4">
             <span className="text-3xl">📦</span>
+
             <div>
               <h2 className="text-lg font-extrabold">
                 Before You Cancel
               </h2>
+
               <p className="mt-2 text-sm leading-7 text-[#696B79]">
                 Cancellation eligibility depends on the current status
                 of your order. We recommend submitting your request as
