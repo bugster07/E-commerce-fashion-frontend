@@ -43,14 +43,14 @@ export default function ProductDetails({ product }) {
         ? ["2-3Y", "4-5Y", "6-7Y", "8-9Y", "10-11Y"]
         : ["XS", "S", "M", "L", "XL", "XXL"];
 
-  // Supports existing single image and optional future images array.
+  // PRODUCT GALLERY
   const galleryImages = useMemo(() => {
     return [...new Set(
       [product?.image, ...(product?.images || [])].filter(Boolean)
     )];
   }, [product]);
 
-  // Optional colour options from product data.
+  // COLOUR OPTIONS
   const colors = Array.isArray(product?.colors)
     ? product.colors
     : [];
@@ -130,6 +130,27 @@ export default function ProductDetails({ product }) {
       );
     };
   }, [loadSavedData]);
+
+  // SAVE THIS PRODUCT TO RECENTLY VIEWED
+  useEffect(() => {
+    if (!product?.id) return;
+
+    try {
+      const key = "styla_recently_viewed";
+      const saved = JSON.parse(localStorage.getItem(key) || "[]");
+
+      const updated = [
+        product.id,
+        ...saved.filter(
+          (id) => String(id) !== String(product.id)
+        ),
+      ].slice(0, 12);
+
+      localStorage.setItem(key, JSON.stringify(updated));
+    } catch (error) {
+      console.error("Could not save recently viewed products:", error);
+    }
+  }, [product?.id]);
 
   // ADD PRODUCT TO BAG
   const addToBag = () => {
