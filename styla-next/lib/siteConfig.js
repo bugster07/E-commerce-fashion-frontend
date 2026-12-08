@@ -18,13 +18,17 @@ export const SITE_CONFIG = {
   },
 
   // Navbar Categories
-  navigation: [
-    { label: "MEN", category: "Men" },
-    { label: "WOMEN", category: "Women" },
-    { label: "KIDS", category: "Kids" },
-    { label: "FOOTWEAR", category: "Footwear" },
-    { label: "ACCESSORIES", category: "Accessories" },
-  ],
+  
+navigation: [
+  { label: "MEN", category: "Men" },
+  { label: "WOMEN", category: "Women" },
+  { label: "KIDS", category: "Kids" },
+  { label: "FOOTWEAR", category: "Footwear" },
+  { label: "ACCESSORIES", category: "Accessories" },
+  { label: "NEW ARRIVALS", category: "New Arrivals" },
+  { label: "OFFERS", category: "Offers" },
+],
+
 
   // Mega Menu Dropdown
   megaMenu: {

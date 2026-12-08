@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -10,13 +10,14 @@ import Navbar from "./Navbar";
 import Footer from "./Footer";
 import ProductReviews from "./ProductReviews";
 
-const inr = (amount) =>
-  "₹" + amount.toLocaleString("en-IN");
+const inr = (amount = 0) =>
+  "₹" + Number(amount || 0).toLocaleString("en-IN");
 
 export default function ProductDetails({ product }) {
   const router = useRouter();
 
   const [selectedSize, setSelectedSize] = useState("");
+  const [selectedColor, setSelectedColor] = useState("");
   const [quantity, setQuantity] = useState(1);
 
   const [wish, setWish] = useState([]);
@@ -28,27 +29,41 @@ export default function ProductDetails({ product }) {
   const [message, setMessage] = useState("");
 
   const [selectedImage, setSelectedImage] = useState(
-    product.image || ""
+    product?.image || ""
   );
+  const [imagePreviewOpen, setImagePreviewOpen] = useState(false);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
 
-  const needsSize = product.cat !== "Accessories";
+  const needsSize = product?.cat !== "Accessories";
 
   const sizes =
-    product.cat === "Footwear"
+    product?.cat === "Footwear"
       ? ["6", "7", "8", "9", "10"]
-      : product.cat === "Kids"
-      ? ["2-3Y", "4-5Y", "6-7Y", "8-9Y", "10-11Y"]
-      : ["XS", "S", "M", "L", "XL", "XXL"];
+      : product?.cat === "Kids"
+        ? ["2-3Y", "4-5Y", "6-7Y", "8-9Y", "10-11Y"]
+        : ["XS", "S", "M", "L", "XL", "XXL"];
+
+  // Supports existing single image and optional future images array.
+  const galleryImages = useMemo(() => {
+    return [...new Set(
+      [product?.image, ...(product?.images || [])].filter(Boolean)
+    )];
+  }, [product]);
+
+  // Optional colour options from product data.
+  const colors = Array.isArray(product?.colors)
+    ? product.colors
+    : [];
 
   const discount =
-    product.mrp > product.price
+    product?.mrp > product?.price && product?.mrp > 0
       ? Math.round(
           ((product.mrp - product.price) / product.mrp) * 100
         )
       : 0;
 
-  // LOAD BAG AND WISHLIST
-  const loadSavedData = () => {
+  // LOAD CART AND WISHLIST
+  const loadSavedData = useCallback(() => {
     try {
       const savedBag = JSON.parse(
         localStorage.getItem("styla_bag") || "{}"
@@ -83,14 +98,14 @@ export default function ProductDetails({ product }) {
 
       setWish(Array.isArray(savedWish) ? savedWish : []);
     } catch (error) {
-      console.error("Unable to load bag data:", error);
+      console.error("Unable to load shopping data:", error);
       setBagItems([]);
       setBagCount(0);
       setWish([]);
     }
-  };
+  }, []);
 
-  // INITIAL LOAD AND THEME
+  // INITIAL LOAD
   useEffect(() => {
     const savedTheme =
       localStorage.getItem("styla_dark") === "1";
@@ -103,13 +118,8 @@ export default function ProductDetails({ product }) {
     );
 
     loadSavedData();
-  }, []);
 
-  // SYNC STORAGE
-  useEffect(() => {
-    const handleStorageChange = () => {
-      loadSavedData();
-    };
+    const handleStorageChange = () => loadSavedData();
 
     window.addEventListener("storage", handleStorageChange);
 
@@ -119,13 +129,13 @@ export default function ProductDetails({ product }) {
         handleStorageChange
       );
     };
-  }, []);
+  }, [loadSavedData]);
 
-  // ADD TO BAG
+  // ADD PRODUCT TO BAG
   const addToBag = () => {
     if (needsSize && !selectedSize) {
       setMessage("Please select a size first.");
-      return;
+      return false;
     }
 
     try {
@@ -144,23 +154,37 @@ export default function ProductDetails({ product }) {
       loadSavedData();
 
       setMessage("Product added to your bag successfully!");
+      return true;
     } catch (error) {
       console.error("Unable to add product:", error);
       setMessage("Unable to add product. Please try again.");
+      return false;
     }
   };
 
-  // DECREASE BAG QUANTITY
-  const decreaseQuantity = (id) => {
+  // BUY NOW
+  const handleBuyNow = () => {
+    const added = addToBag();
+
+    if (added) {
+      router.push("/?checkout=1");
+    }
+  };
+
+  // UPDATE BAG QUANTITY
+  const updateBagQuantity = (id, change) => {
     try {
       const savedBag = JSON.parse(
         localStorage.getItem("styla_bag") || "{}"
       );
 
-      savedBag[id] = (Number(savedBag[id]) || 0) - 1;
+      const nextQuantity =
+        (Number(savedBag[id]) || 0) + change;
 
-      if (savedBag[id] <= 0) {
+      if (nextQuantity <= 0) {
         delete savedBag[id];
+      } else {
+        savedBag[id] = nextQuantity;
       }
 
       localStorage.setItem(
@@ -174,27 +198,7 @@ export default function ProductDetails({ product }) {
     }
   };
 
-  // INCREASE BAG QUANTITY
-  const increaseQuantity = (id) => {
-    try {
-      const savedBag = JSON.parse(
-        localStorage.getItem("styla_bag") || "{}"
-      );
-
-      savedBag[id] = (Number(savedBag[id]) || 0) + 1;
-
-      localStorage.setItem(
-        "styla_bag",
-        JSON.stringify(savedBag)
-      );
-
-      loadSavedData();
-    } catch (error) {
-      console.error("Unable to update bag:", error);
-    }
-  };
-
-  // TOGGLE WISHLIST
+  // WISHLIST
   const toggleWishlist = () => {
     try {
       const savedWish = JSON.parse(
@@ -235,7 +239,7 @@ export default function ProductDetails({ product }) {
     });
   };
 
-  // BAG TOTAL
+  // CART TOTAL
   const bagTotal = bagItems.reduce(
     (total, item) =>
       total + item.product.price * item.quantity,
@@ -249,14 +253,12 @@ export default function ProductDetails({ product }) {
       item.id !== product.id
   ).slice(0, 4);
 
-  // NAVBAR CATEGORY NAVIGATION
   const handleCategorySelect = () => {
     router.push("/");
   };
 
   return (
     <>
-      {/* NAVBAR */}
       <Navbar
         cat="All"
         setCat={handleCategorySelect}
@@ -272,40 +274,85 @@ export default function ProductDetails({ product }) {
         isDark={isDark}
       />
 
-      {/* PRODUCT DETAILS */}
       <main className="mx-auto max-w-[1500px] px-4 py-8 lg:px-8">
+
+        {/* BREADCRUMB */}
+        <div className="mb-6 text-xs text-gray-500 dark:text-gray-400">
+          <Link href="/" className="hover:text-rose-600">
+            Home
+          </Link>
+          <span className="mx-2">/</span>
+          <span>{product.cat || "Products"}</span>
+          <span className="mx-2">/</span>
+          <span className="text-[#282C3F] dark:text-white">
+            {product.name}
+          </span>
+        </div>
+
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12">
 
-          {/* PRODUCT IMAGE */}
-          <div>
-            <div className="group relative overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800">
-              <div
-                className={`relative flex min-h-[420px] items-center justify-center bg-gradient-to-br ${product.g} sm:min-h-[600px]`}
-              >
-                <span className="text-8xl">
-                  {product.e}
+          {/* PRODUCT GALLERY */}
+          <section>
+            <div
+              className={`group relative flex min-h-[420px] cursor-zoom-in items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br ${
+                product.g || "from-gray-100 to-gray-200"
+              } sm:min-h-[600px]`}
+              onClick={() => {
+                if (selectedImage) setImagePreviewOpen(true);
+              }}
+            >
+              <span className="text-8xl">
+                {product.e || "🛍️"}
+              </span>
+
+              {selectedImage && (
+                <img
+                  src={selectedImage}
+                  alt={product.name}
+                  className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  onError={() => setSelectedImage("")}
+                />
+              )}
+
+              {discount > 0 && (
+                <span className="absolute left-5 top-5 rounded bg-rose-600 px-3 py-2 text-sm font-bold text-white">
+                  {discount}% OFF
                 </span>
+              )}
 
-                {selectedImage && (
-                  <img
-                    src={selectedImage}
-                    alt={product.name}
-                    className="absolute inset-0 h-full w-full object-cover"
-                    onError={() => setSelectedImage("")}
-                  />
-                )}
-
-                {discount > 0 && (
-                  <span className="absolute left-5 top-5 rounded bg-rose-600 px-3 py-2 text-sm font-bold text-white">
-                    {discount}% OFF
-                  </span>
-                )}
-              </div>
+              <span className="absolute bottom-4 right-4 rounded-full bg-white/90 px-3 py-2 text-xs font-semibold text-gray-800 shadow">
+                ⌕ Click to zoom
+              </span>
             </div>
-          </div>
+
+            {/* THUMBNAILS */}
+            {galleryImages.length > 1 && (
+              <div className="mt-4 flex flex-wrap gap-3">
+                {galleryImages.map((image, index) => (
+                  <button
+                    key={`${image}-${index}`}
+                    type="button"
+                    onClick={() => setSelectedImage(image)}
+                    aria-label={`View product image ${index + 1}`}
+                    className={`h-20 w-20 overflow-hidden rounded-lg border-2 ${
+                      selectedImage === image
+                        ? "border-rose-500"
+                        : "border-gray-200 dark:border-gray-700"
+                    }`}
+                  >
+                    <img
+                      src={image}
+                      alt={`${product.name} view ${index + 1}`}
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
 
           {/* PRODUCT INFORMATION */}
-          <div className="py-2">
+          <section className="py-2">
 
             <p className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
               {product.brand}
@@ -316,14 +363,16 @@ export default function ProductDetails({ product }) {
             </h1>
 
             {/* RATING */}
-            <div className="mt-4 inline-flex items-center gap-2 rounded border border-gray-200 px-3 py-2 dark:border-gray-700">
-              <span className="font-bold text-[#282C3F] dark:text-white">
-                ★ {product.rating}
-              </span>
-              <span className="text-xs text-gray-500 dark:text-gray-400">
-                Customer Rating
-              </span>
-            </div>
+            {product.rating != null && (
+              <div className="mt-4 inline-flex items-center gap-2 rounded border border-gray-200 px-3 py-2 dark:border-gray-700">
+                <span className="font-bold text-[#282C3F] dark:text-white">
+                  ★ {product.rating}
+                </span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  Customer Rating
+                </span>
+              </div>
+            )}
 
             <hr className="my-6 border-gray-200 dark:border-gray-700" />
 
@@ -333,14 +382,18 @@ export default function ProductDetails({ product }) {
                 {inr(product.price)}
               </span>
 
-              <s className="text-lg text-gray-400">
-                {inr(product.mrp)}
-              </s>
+              {product.mrp > product.price && (
+                <>
+                  <s className="text-lg text-gray-400">
+                    {inr(product.mrp)}
+                  </s>
 
-              {discount > 0 && (
-                <span className="text-lg font-bold text-rose-500">
-                  {discount}% OFF
-                </span>
+                  {discount > 0 && (
+                    <span className="text-lg font-bold text-rose-500">
+                      {discount}% OFF
+                    </span>
+                  )}
+                </>
               )}
             </div>
 
@@ -350,22 +403,69 @@ export default function ProductDetails({ product }) {
 
             <hr className="my-6 border-gray-200 dark:border-gray-700" />
 
+            {/* COLOUR SELECTION */}
+            {colors.length > 0 && (
+              <div className="mb-7">
+                <h3 className="mb-3 font-bold text-[#282C3F] dark:text-white">
+                  SELECT COLOUR
+                  {selectedColor && (
+                    <span className="ml-2 font-normal text-gray-500">
+                      - {selectedColor}
+                    </span>
+                  )}
+                </h3>
+
+                <div className="flex flex-wrap gap-3">
+                  {colors.map((color) => {
+                    const colorName =
+                      typeof color === "string"
+                        ? color
+                        : color.name;
+
+                    const colorValue =
+                      typeof color === "string"
+                        ? color
+                        : color.value;
+
+                    return (
+                      <button
+                        key={colorName}
+                        type="button"
+                        title={colorName}
+                        aria-label={`Select ${colorName}`}
+                        onClick={() => {
+                          setSelectedColor(colorName);
+                          setMessage("");
+                        }}
+                        className={`h-9 w-9 rounded-full border-2 ${
+                          selectedColor === colorName
+                            ? "border-rose-500 ring-2 ring-rose-200"
+                            : "border-gray-300 dark:border-gray-600"
+                        }`}
+                        style={{
+                          backgroundColor: colorValue || colorName,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* SIZE SELECTION */}
             {needsSize && (
-              <div>
-                <div className="mb-5 flex items-center justify-between">
+              <div className="mb-7">
+                <div className="mb-4 flex items-center justify-between">
                   <h3 className="font-bold text-[#282C3F] dark:text-white">
                     SELECT SIZE
                   </h3>
 
                   <button
                     type="button"
-                    className="text-sm font-semibold text-rose-500"
-                    onClick={() =>
-                      alert("Size chart coming soon!")
-                    }
+                    onClick={() => setSizeGuideOpen(true)}
+                    className="text-sm font-semibold text-rose-500 hover:underline"
                   >
-                    SIZE CHART
+                    SIZE GUIDE
                   </button>
                 </div>
 
@@ -378,7 +478,7 @@ export default function ProductDetails({ product }) {
                         setSelectedSize(size);
                         setMessage("");
                       }}
-                      className={`flex h-14 min-w-14 items-center justify-center rounded-full border px-4 font-semibold transition ${
+                      className={`flex h-12 min-w-12 items-center justify-center rounded-full border px-4 font-semibold transition ${
                         selectedSize === size
                           ? "border-rose-500 bg-rose-50 text-rose-600 dark:bg-rose-950"
                           : "border-gray-300 text-[#282C3F] hover:border-rose-500 dark:border-gray-700 dark:text-white"
@@ -392,20 +492,20 @@ export default function ProductDetails({ product }) {
             )}
 
             {/* QUANTITY */}
-            <div className="mt-8">
-              <h3 className="mb-4 font-bold text-[#282C3F] dark:text-white">
+            <div className="mt-7">
+              <h3 className="mb-3 font-bold text-[#282C3F] dark:text-white">
                 QUANTITY
               </h3>
 
               <div className="inline-flex items-center gap-5 rounded border border-gray-300 px-4 py-3 dark:border-gray-700">
                 <button
                   type="button"
+                  disabled={quantity <= 1}
                   onClick={() =>
-                    setQuantity((current) =>
-                      Math.max(1, current - 1)
-                    )
+                    setQuantity((current) => Math.max(1, current - 1))
                   }
-                  className="dark:text-white"
+                  className="disabled:opacity-40 dark:text-white"
+                  aria-label="Decrease quantity"
                 >
                   −
                 </button>
@@ -416,12 +516,12 @@ export default function ProductDetails({ product }) {
 
                 <button
                   type="button"
+                  disabled={quantity >= 10}
                   onClick={() =>
-                    setQuantity((current) =>
-                      Math.min(10, current + 1)
-                    )
+                    setQuantity((current) => Math.min(10, current + 1))
                   }
-                  className="dark:text-white"
+                  className="disabled:opacity-40 dark:text-white"
+                  aria-label="Increase quantity"
                 >
                   +
                 </button>
@@ -429,28 +529,39 @@ export default function ProductDetails({ product }) {
             </div>
 
             {/* ACTION BUTTONS */}
-            <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={addToBag}
-                className="rounded-lg bg-[#FF3F6C] px-6 py-5 font-bold text-white transition hover:bg-rose-600"
+                className="rounded-lg bg-[#FF3F6C] px-6 py-4 font-bold text-white transition hover:bg-rose-600"
               >
                 🛍 ADD TO BAG
               </button>
 
               <button
                 type="button"
-                onClick={toggleWishlist}
-                className="rounded-lg border border-gray-300 px-6 py-5 font-bold text-[#282C3F] transition hover:border-rose-500 hover:text-rose-600 dark:border-gray-700 dark:text-white"
+                onClick={handleBuyNow}
+                className="rounded-lg bg-[#282C3F] px-6 py-4 font-bold text-white transition hover:bg-black"
               >
-                {wish.includes(product.id) ? "❤️" : "♡"} WISHLIST
+                BUY NOW
               </button>
             </div>
 
-            {/* SUCCESS / ERROR MESSAGE */}
+            <button
+              type="button"
+              onClick={toggleWishlist}
+              className="mt-3 w-full rounded-lg border border-gray-300 px-6 py-4 font-bold text-[#282C3F] transition hover:border-rose-500 hover:text-rose-600 dark:border-gray-700 dark:text-white"
+            >
+              {wish.includes(product.id) ? "❤️" : "♡"}{" "}
+              {wish.includes(product.id)
+                ? "REMOVE FROM WISHLIST"
+                : "ADD TO WISHLIST"}
+            </button>
+
             {message && (
               <p
-                className={`mt-5 text-sm font-medium ${
+                role="status"
+                className={`mt-4 text-sm font-medium ${
                   message.includes("successfully")
                     ? "text-green-600"
                     : "text-rose-600"
@@ -459,31 +570,55 @@ export default function ProductDetails({ product }) {
                 {message}
               </p>
             )}
-          </div>
+
+            {/* PRODUCT DESCRIPTION */}
+            <div className="mt-8 border-t border-gray-200 pt-6 dark:border-gray-700">
+              <h3 className="font-bold text-[#282C3F] dark:text-white">
+                PRODUCT DESCRIPTION
+              </h3>
+
+              <p className="mt-3 text-sm leading-7 text-gray-600 dark:text-gray-300">
+                {product.description ||
+                  `${product.name} by ${product.brand}. Explore this stylish ${product.cat || "fashion"} product, designed to complement your everyday look.`}
+              </p>
+
+              {product.material && (
+                <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+                  <strong>Material:</strong> {product.material}
+                </p>
+              )}
+
+              {product.fabric && (
+                <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                  <strong>Fabric:</strong> {product.fabric}
+                </p>
+              )}
+            </div>
+
+            {/* DELIVERY INFORMATION */}
+            <div className="mt-7 rounded-lg border border-gray-200 p-5 dark:border-gray-700">
+              <h3 className="font-bold text-[#282C3F] dark:text-white">
+                DELIVERY & SERVICES
+              </h3>
+
+              <div className="mt-4 space-y-3 text-sm text-gray-600 dark:text-gray-300">
+                <p>✓ 100% Original Products</p>
+                <p>✓ Easy Returns & Exchanges</p>
+                <p>✓ Secure Shopping</p>
+                <p>✓ Quality Assured</p>
+              </div>
+            </div>
+          </section>
         </div>
 
         {/* CUSTOMER REVIEWS */}
         <ProductReviews product={product} />
 
-        {/* DELIVERY & SERVICES */}
-        <section className="mt-10 border-t border-gray-200 pt-8 dark:border-gray-700">
-          <h3 className="font-bold text-[#282C3F] dark:text-white">
-            DELIVERY & SERVICES
-          </h3>
-
-          <div className="mt-5 space-y-3 text-gray-600 dark:text-gray-300">
-            <p>✓ 100% Original Products</p>
-            <p>✓ Easy Returns & Exchanges</p>
-            <p>✓ Secure Shopping</p>
-            <p>✓ Quality Assured</p>
-          </div>
-        </section>
-
         {/* SIMILAR PRODUCTS */}
         {similarProducts.length > 0 && (
           <section className="mt-20">
             <h2 className="mb-7 text-2xl font-bold text-[#282C3F] dark:text-white">
-              Similar Products
+              YOU MAY ALSO LIKE
             </h2>
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -494,16 +629,19 @@ export default function ProductDetails({ product }) {
                   className="group overflow-hidden rounded-lg border border-gray-100 transition hover:shadow-lg dark:border-gray-800"
                 >
                   <div
-                    className={`relative flex h-48 items-center justify-center bg-gradient-to-br ${item.g}`}
+                    className={`relative flex h-48 items-center justify-center bg-gradient-to-br ${
+                      item.g || "from-gray-100 to-gray-200"
+                    }`}
                   >
                     <span className="text-6xl">
-                      {item.e}
+                      {item.e || "🛍️"}
                     </span>
 
                     {item.image && (
                       <img
                         src={item.image}
                         alt={item.name}
+                        loading="lazy"
                         className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       />
                     )}
@@ -529,6 +667,80 @@ export default function ProductDetails({ product }) {
         )}
       </main>
 
+      {/* IMAGE PREVIEW */}
+      {imagePreviewOpen && selectedImage && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setImagePreviewOpen(false)}
+        >
+          <button
+            type="button"
+            onClick={() => setImagePreviewOpen(false)}
+            aria-label="Close image preview"
+            className="absolute right-5 top-5 text-3xl text-white"
+          >
+            ×
+          </button>
+
+          <img
+            src={selectedImage}
+            alt={product.name}
+            onClick={(event) => event.stopPropagation()}
+            className="max-h-[90vh] max-w-full object-contain"
+          />
+        </div>
+      )}
+
+      {/* SIZE GUIDE */}
+      {sizeGuideOpen && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setSizeGuideOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="size-guide-title"
+            className="w-full max-w-md rounded-xl bg-white p-6 dark:bg-gray-900"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2
+                id="size-guide-title"
+                className="text-lg font-bold text-[#282C3F] dark:text-white"
+              >
+                Size Guide
+              </h2>
+
+              <button
+                type="button"
+                onClick={() => setSizeGuideOpen(false)}
+                aria-label="Close size guide"
+                className="text-xl dark:text-white"
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="mt-4 text-sm leading-6 text-gray-600 dark:text-gray-300">
+              Select the size you normally wear. For the most accurate
+              fit, check the brand's official size measurements.
+            </p>
+
+            <div className="mt-5 flex flex-wrap gap-2">
+              {sizes.map((size) => (
+                <span
+                  key={size}
+                  className="rounded border border-gray-200 px-4 py-2 text-sm dark:border-gray-700 dark:text-white"
+                >
+                  {size}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* BAG BACKDROP */}
       {bagOpen && (
         <div
@@ -545,7 +757,6 @@ export default function ProductDetails({ product }) {
           bagOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >
-        {/* DRAWER HEADER */}
         <div className="flex items-center justify-between border-b border-gray-200 p-5 dark:border-gray-800">
           <div>
             <h2 className="text-lg font-bold text-[#282C3F] dark:text-white">
@@ -567,16 +778,13 @@ export default function ProductDetails({ product }) {
           </button>
         </div>
 
-        {/* BAG ITEMS */}
         <div className="flex-1 overflow-y-auto px-5">
           {bagItems.length === 0 ? (
             <div className="py-20 text-center">
               <p className="text-5xl">🛍️</p>
-
               <p className="mt-4 font-semibold text-[#282C3F] dark:text-white">
                 Your bag is empty
               </p>
-
               <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
                 Add something you love!
               </p>
@@ -607,11 +815,10 @@ export default function ProductDetails({ product }) {
                   </p>
                 </div>
 
-                {/* QUANTITY CONTROLS */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => decreaseQuantity(item.id)}
+                    onClick={() => updateBagQuantity(item.id, -1)}
                     aria-label="Decrease quantity"
                     className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700 dark:text-white"
                   >
@@ -624,7 +831,7 @@ export default function ProductDetails({ product }) {
 
                   <button
                     type="button"
-                    onClick={() => increaseQuantity(item.id)}
+                    onClick={() => updateBagQuantity(item.id, 1)}
                     aria-label="Increase quantity"
                     className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700 dark:text-white"
                   >
@@ -636,7 +843,6 @@ export default function ProductDetails({ product }) {
           )}
         </div>
 
-        {/* DRAWER FOOTER */}
         {bagCount > 0 && (
           <div className="border-t border-gray-200 p-5 dark:border-gray-800">
             <div className="mb-4 flex justify-between text-lg font-bold text-[#282C3F] dark:text-white">
@@ -658,7 +864,6 @@ export default function ProductDetails({ product }) {
         )}
       </aside>
 
-      {/* FOOTER */}
       <Footer />
     </>
   );

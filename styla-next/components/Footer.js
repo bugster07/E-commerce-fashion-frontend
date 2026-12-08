@@ -1,30 +1,102 @@
-
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { SITE_CONFIG } from "../lib/siteConfig";
 
-export default function Footer() {
-  const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
+const shoppingCategories = [
+  "Women",
+  "Men",
+  "Kids",
+  "Footwear",
+  "Accessories",
+];
 
-  const handleSubscribe = (e) => {
-    e.preventDefault();
+const customerLinks = [
+  { label: "Contact Us", href: "/contact" },
+  { label: "FAQs", href: "/faq" },
+  { label: "Shipping Information", href: "/shipping" },
+  { label: "Returns & Exchanges", href: "/returns" },
+  { label: "Privacy Policy", href: "/privacy" },
+];
+
+const aboutLinks = [
+  { label: "About Us", href: "/about" },
+  { label: "Our Collections", href: "/products" },
+  { label: "Careers", href: "/careers" },
+  { label: "Terms & Conditions", href: "/terms" },
+];
+
+export default function Footer({
+  onCategorySelect,
+  onSubscribe,
+}) {
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const socialLinks = [
+    {
+      label: "Instagram",
+      href: SITE_CONFIG.footer?.social?.instagram,
+      initial: "I",
+    },
+    {
+      label: "Facebook",
+      href: SITE_CONFIG.footer?.social?.facebook,
+      initial: "F",
+    },
+    {
+      label: "Pinterest",
+      href: SITE_CONFIG.footer?.social?.pinterest,
+      initial: "P",
+    },
+  ].filter((item) => item.href);
+
+  const handleSubscribe = async (event) => {
+    event.preventDefault();
 
     if (!email.trim()) return;
 
-    setSubscribed(true);
-    setEmail("");
+    if (!onSubscribe) {
+      setMessage(
+        "Newsletter subscription will be available soon."
+      );
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await onSubscribe(email.trim());
+
+      setMessage("Thanks for subscribing!");
+      setEmail("");
+    } catch {
+      setMessage(
+        "Something went wrong. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCategory = (category) => {
+    onCategorySelect?.(category);
+
+    document.getElementById("products")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
   return (
-    <footer className="border-t border-gray-200 bg-[#FAFAFA] text-[#282C3F] dark:border-gray-800 dark:bg-gray-950 dark:text-white">
+    <footer className="border-t border-gray-800 bg-[#171923] text-white">
 
-      {/* Newsletter */}
-      <div className="border-b border-gray-200 px-4 py-12 dark:border-gray-800">
+      {/* NEWSLETTER */}
+      <div className="border-b border-gray-800 px-4 py-12">
         <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-6 md:flex-row">
           <div>
-            <p className="text-xs font-extrabold tracking-[0.25em] text-rose-600">
+            <p className="text-xs font-extrabold tracking-[0.25em] text-rose-500">
               STAY IN THE LOOP
             </p>
 
@@ -32,161 +104,192 @@ export default function Footer() {
               Get style updates first.
             </h2>
 
-            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-              Subscribe for new arrivals, exclusive offers and fashion updates.
+            <p className="mt-2 max-w-lg text-sm text-gray-400">
+              Subscribe for new arrivals, exclusive offers
+              and fashion updates.
             </p>
           </div>
 
-          <form
-            onSubmit={handleSubscribe}
-            className="flex w-full max-w-md gap-2"
-          >
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setSubscribed(false);
-              }}
-              placeholder="Enter your email address"
-              className="min-w-0 flex-1 rounded border border-gray-300 bg-white px-4 py-3 text-sm outline-none focus:border-rose-500 dark:border-gray-700 dark:bg-gray-900"
-            />
-
-            <button
-              type="submit"
-              className="rounded bg-rose-600 px-5 py-3 text-xs font-extrabold tracking-wider text-white transition hover:bg-rose-700"
+          <div className="w-full max-w-md">
+            <form
+              onSubmit={handleSubscribe}
+              className="flex gap-2"
             >
-              JOIN
-            </button>
-          </form>
-        </div>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setMessage("");
+                }}
+                placeholder="Enter your email address"
+                aria-label="Email address"
+                className="min-w-0 flex-1 rounded border border-gray-700 bg-[#222531] px-4 py-3 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-rose-500"
+              />
 
-        {subscribed && (
-          <p className="mx-auto mt-3 max-w-[1200px] text-sm font-semibold text-emerald-600">
-            Thanks for subscribing!
-          </p>
-        )}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded bg-rose-600 px-5 py-3 text-xs font-extrabold tracking-wider text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting ? "JOINING..." : "JOIN"}
+              </button>
+            </form>
+
+            {message && (
+              <p
+                role="status"
+                className="mt-3 text-xs text-gray-300"
+              >
+                {message}
+              </p>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Main Footer */}
+      {/* MAIN FOOTER */}
       <div className="mx-auto grid max-w-[1200px] grid-cols-2 gap-10 px-4 py-12 md:grid-cols-4">
 
-        {/* Brand */}
+        {/* BRAND */}
         <div className="col-span-2 md:col-span-1">
-          <h2 className="text-3xl font-black tracking-tight">
-            STYLA<span className="text-rose-600">.</span>
-          </h2>
+          <Link
+            href="/"
+            className="inline-block text-3xl font-black tracking-tight"
+          >
+            STYLA<span className="text-rose-500">.</span>
+          </Link>
 
-          <p className="mt-4 max-w-xs text-sm leading-6 text-gray-500 dark:text-gray-400">
-            Your style. Your statement. Discover fashion that makes every day feel special.
+          <p className="mt-4 max-w-xs text-sm leading-6 text-gray-400">
+            Your style. Your statement. Discover fashion
+            that makes every day feel special.
           </p>
 
-          <div className="mt-5 flex gap-3">
-            {[
-              { label: "Instagram", href: SITE_CONFIG.footer?.social?.instagram },
-              { label: "Facebook", href: SITE_CONFIG.footer?.social?.facebook },
-              { label: "Pinterest", href: SITE_CONFIG.footer?.social?.pinterest },
-            ]
-              .filter((item) => item.href)
-              .map((item) => (
+          {socialLinks.length > 0 && (
+            <div className="mt-5 flex gap-3">
+              {socialLinks.map((item) => (
                 <a
                   key={item.label}
                   href={item.href}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   aria-label={item.label}
-                  className="grid h-9 w-9 place-items-center rounded-full border border-gray-300 text-[10px] font-bold transition hover:border-rose-600 hover:bg-rose-600 hover:text-white dark:border-gray-700"
+                  className="grid h-9 w-9 place-items-center rounded-full border border-gray-700 text-xs font-bold transition hover:border-rose-500 hover:bg-rose-600"
                 >
-                  {item.label.charAt(0)}
+                  {item.initial}
                 </a>
               ))}
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Shopping Links */}
+        {/* SHOP */}
         <div>
           <h3 className="mb-5 text-xs font-extrabold tracking-widest">
             SHOP
           </h3>
 
-          <ul className="space-y-3 text-sm text-gray-500 dark:text-gray-400">
-            {["Women", "Men", "Kids", "Footwear", "Accessories"].map(
-              (item) => (
-                <li key={item}>
-                  <a
-                    href="#products"
-                    className="transition hover:text-rose-600"
-                  >
-                    {item}
-                  </a>
-                </li>
-              )
-            )}
-          </ul>
-        </div>
-
-        {/* Customer Policies */}
-        <div>
-          <h3 className="mb-5 text-xs font-extrabold tracking-widest">
-            CUSTOMER CARE
-          </h3>
-
-          <ul className="space-y-3 text-sm text-gray-500 dark:text-gray-400">
-            {[
-              "Contact Us",
-              "FAQs",
-              "Shipping Information",
-              "Returns & Exchanges",
-              "Privacy Policy",
-            ].map((item) => (
-              <li key={item}>
-                <a
-                  href="#"
-                  className="transition hover:text-rose-600"
+          <ul className="space-y-3 text-sm text-gray-400">
+            {shoppingCategories.map((category) => (
+              <li key={category}>
+                <button
+                  type="button"
+                  onClick={() => handleCategory(category)}
+                  className="text-left transition hover:text-rose-500"
                 >
-                  {item}
-                </a>
+                  {category}
+                </button>
               </li>
             ))}
           </ul>
         </div>
 
-        {/* About */}
+        {/* CUSTOMER CARE */}
+        <div>
+          <h3 className="mb-5 text-xs font-extrabold tracking-widest">
+            CUSTOMER CARE
+          </h3>
+
+          <ul className="space-y-3 text-sm text-gray-400">
+            {customerLinks.map((item) => (
+              <li key={item.label}>
+                <Link
+                  href={item.href}
+                  className="transition hover:text-rose-500"
+                >
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* ABOUT */}
         <div>
           <h3 className="mb-5 text-xs font-extrabold tracking-widest">
             ABOUT STYLA
           </h3>
 
-          <ul className="space-y-3 text-sm text-gray-500 dark:text-gray-400">
-            {[
-              "About Us",
-              "Our Collections",
-              "Careers",
-              "Terms & Conditions",
-            ].map((item) => (
-              <li key={item}>
-                <a
-                  href="#"
-                  className="transition hover:text-rose-600"
+          <ul className="space-y-3 text-sm text-gray-400">
+            {aboutLinks.map((item) => (
+              <li key={item.label}>
+                <Link
+                  href={item.href}
+                  className="transition hover:text-rose-500"
                 >
-                  {item}
-                </a>
+                  {item.label}
+                </Link>
               </li>
             ))}
           </ul>
         </div>
       </div>
 
-      {/* Bottom Bar */}
-      <div className="border-t border-gray-200 dark:border-gray-800">
+      {/* TRUST INFORMATION */}
+      <div className="border-t border-gray-800">
+        <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-5 px-4 py-7 text-center text-xs text-gray-400 sm:grid-cols-3">
+          <div>
+            <p className="font-bold text-white">
+              Secure Shopping
+            </p>
+            <p className="mt-1">
+              Safe and secure checkout
+            </p>
+          </div>
+
+          <div>
+            <p className="font-bold text-white">
+              Easy Returns
+            </p>
+            <p className="mt-1">
+              Hassle-free return experience
+            </p>
+          </div>
+
+          <div>
+            <p className="font-bold text-white">
+              Customer Support
+            </p>
+            <p className="mt-1">
+              We're here to help
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* BOTTOM BAR */}
+      <div className="border-t border-gray-800">
         <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-3 px-4 py-5 text-center text-xs text-gray-500 sm:flex-row">
           <p>
-            © {new Date().getFullYear()} STYLA. All rights reserved.
+            © {new Date().getFullYear()} STYLA.
+            All rights reserved.
           </p>
 
           <p>
-            Made with <span className="text-rose-600">♥</span> for fashion lovers.
+            Made with{" "}
+            <span className="text-rose-500">♥</span>{" "}
+            for fashion lovers.
           </p>
         </div>
       </div>
