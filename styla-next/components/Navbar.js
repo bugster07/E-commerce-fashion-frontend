@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { SITE_CONFIG } from "../lib/siteConfig";
 
 const THEME_KEY = "styla_dark";
+const AUTH_KEY = "styla_logged_in";
 
 export default function Navbar({
   cat = "All",
@@ -34,9 +35,11 @@ export default function Navbar({
   // Synchronize the theme across the entire application.
   useEffect(() => {
     const savedTheme = localStorage.getItem(THEME_KEY);
-    const initialDark = savedTheme === "true";
+    const initialDark =
+      savedTheme === "true" || savedTheme === "1";
 
     setLocalDark(initialDark);
+
     document.documentElement.classList.toggle(
       "dark",
       initialDark
@@ -96,9 +99,19 @@ export default function Navbar({
     router.push("/wishlist");
   };
 
+  // Always show Profile icon.
+  // Redirect according to authentication status on click.
   const handleProfileClick = () => {
     setMobileOpen(false);
-    router.push("/profile");
+
+    const isAuthenticated =
+      localStorage.getItem(AUTH_KEY) === "true";
+
+    if (isAuthenticated) {
+      router.push("/profile");
+    } else {
+      router.push("/login");
+    }
   };
 
   return (
@@ -226,7 +239,7 @@ export default function Navbar({
             </span>
           </button>
 
-          {/* PROFILE */}
+          {/* PROFILE - ALWAYS VISIBLE */}
           <button
             type="button"
             onClick={handleProfileClick}
@@ -243,6 +256,7 @@ export default function Navbar({
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
             </svg>
+
             <span className="hidden text-[11px] font-bold sm:block">
               Profile
             </span>
