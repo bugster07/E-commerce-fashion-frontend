@@ -66,8 +66,10 @@ export default function Store() {
         localStorage.getItem("styla_bag") || "{}"
       );
 
-      const savedTheme =
-        localStorage.getItem("styla_dark") === "1";
+      // Support both old and new theme storage formats
+      const savedTheme = ["1", "true"].includes(
+        localStorage.getItem("styla_dark")
+      );
 
       setWish(Array.isArray(savedWish) ? savedWish : []);
 
@@ -209,7 +211,7 @@ export default function Store() {
       try {
         localStorage.setItem(
           "styla_dark",
-          nextTheme ? "1" : "0"
+          nextTheme ? "true" : "false"
         );
       } catch (error) {
         console.error("Unable to save theme:", error);
@@ -257,7 +259,7 @@ export default function Store() {
   };
 
   return (
-    <>
+    <main className="min-h-screen bg-[#F5F5F5] text-[#282C3F] transition-colors dark:bg-[#030712] dark:text-[#F9FAFB]">
       {/* NAVBAR */}
       <Navbar
         cat={cat}
@@ -332,18 +334,18 @@ export default function Store() {
       <aside
         aria-label="Shopping bag"
         aria-hidden={!open}
-        className={`fixed right-0 top-0 z-[60] flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 dark:bg-gray-900 ${
+        className={`fixed right-0 top-0 z-[60] flex h-full w-full max-w-md flex-col bg-white text-[#282C3F] shadow-2xl transition-transform duration-300 dark:bg-[#111827] dark:text-[#F9FAFB] ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >
         {/* DRAWER HEADER */}
-        <div className="flex items-center justify-between border-b border-gray-200 p-5 dark:border-gray-800">
+        <div className="flex items-center justify-between border-b border-gray-200 p-5 dark:border-[#1F2937]">
           <div>
-            <h2 className="text-lg font-bold dark:text-white">
+            <h2 className="text-lg font-bold">
               Shopping Bag
             </h2>
 
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-500 dark:text-gray-400">
               {count} items in your bag
             </p>
           </div>
@@ -352,7 +354,7 @@ export default function Store() {
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close bag"
-            className="text-xl dark:text-white"
+            className="text-xl"
           >
             ✕
           </button>
@@ -364,11 +366,11 @@ export default function Store() {
             <div className="py-20 text-center">
               <p className="text-5xl">🛍️</p>
 
-              <p className="mt-4 font-semibold dark:text-white">
+              <p className="mt-4 font-semibold">
                 Your bag is empty
               </p>
 
-              <p className="mt-2 text-sm text-gray-500">
+              <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
                 Add something you love!
               </p>
             </div>
@@ -377,7 +379,7 @@ export default function Store() {
           {items.map(({ p, n }) => (
             <div
               key={p.id}
-              className="flex items-center gap-3 border-b border-gray-200 py-4 dark:border-gray-800"
+              className="flex items-center gap-3 border-b border-gray-200 py-4 dark:border-[#1F2937]"
             >
               <ProductImage
                 product={p}
@@ -385,15 +387,15 @@ export default function Store() {
               />
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold dark:text-white">
+                <p className="truncate text-sm font-semibold">
                   {p.brand}
                 </p>
 
-                <p className="truncate text-xs text-gray-500">
+                <p className="truncate text-xs text-gray-500 dark:text-gray-400">
                   {p.name}
                 </p>
 
-                <p className="mt-1 text-sm font-bold dark:text-white">
+                <p className="mt-1 text-sm font-bold">
                   {inr(p.price)}
                 </p>
               </div>
@@ -404,12 +406,12 @@ export default function Store() {
                   type="button"
                   onClick={() => dec(p.id)}
                   aria-label="Decrease quantity"
-                  className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700 dark:text-white"
+                  className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700"
                 >
                   −
                 </button>
 
-                <span className="w-4 text-center text-sm dark:text-white">
+                <span className="w-4 text-center text-sm">
                   {n}
                 </span>
 
@@ -417,7 +419,7 @@ export default function Store() {
                   type="button"
                   onClick={() => add(p.id)}
                   aria-label="Increase quantity"
-                  className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700 dark:text-white"
+                  className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700"
                 >
                   +
                 </button>
@@ -428,8 +430,8 @@ export default function Store() {
 
         {/* DRAWER FOOTER */}
         {count > 0 && (
-          <div className="border-t border-gray-200 p-5 dark:border-gray-800">
-            <div className="mb-4 flex justify-between text-lg font-bold dark:text-white">
+          <div className="border-t border-gray-200 p-5 dark:border-[#1F2937]">
+            <div className="mb-4 flex justify-between text-lg font-bold">
               <span>Total Amount</span>
               <span>{inr(total)}</span>
             </div>
@@ -437,7 +439,7 @@ export default function Store() {
             <button
               type="button"
               onClick={handlePlaceOrder}
-              className="w-full rounded bg-rose-600 py-3 font-bold text-white transition hover:bg-rose-700"
+              className="w-full rounded bg-[#FF3F6C] py-3 font-bold text-white transition hover:bg-[#E8325E]"
             >
               PLACE ORDER
             </button>
@@ -447,6 +449,6 @@ export default function Store() {
 
       {/* FOOTER */}
       <Footer />
-    </>
+    </main>
   );
 }

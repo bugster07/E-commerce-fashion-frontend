@@ -1,3 +1,173 @@
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ========================================
+   STYLA THEME VARIABLES
+======================================== */
+
+:root {
+  --background: #F5F5F5;
+  --foreground: #282C3F;
+
+  --surface: #FFFFFF;
+  --surface-secondary: #FAFAFA;
+
+  --border: #EAEAEA;
+
+  --text-primary: #282C3F;
+  --text-secondary: #696B79;
+
+  --accent: #FF3F6C;
+  --accent-hover: #E8325E;
+
+  --navbar-background: #FFFFFF;
+  --footer-background: #FFFFFF;
+}
+
+.dark {
+  --background: #030712;
+  --foreground: #F9FAFB;
+
+  --surface: #111827;
+  --surface-secondary: #0B1220;
+
+  --border: #1F2937;
+
+  --text-primary: #F9FAFB;
+  --text-secondary: #9CA3AF;
+
+  --accent: #FF3F6C;
+  --accent-hover: #E8325E;
+
+  --navbar-background: #111827;
+  --footer-background: #111827;
+}
+
+/* ========================================
+   GLOBAL STYLES
+======================================== */
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+/* ========================================
+   COMMON PAGE BACKGROUND
+======================================== */
+
+.page-background {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.page-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+}
+
+.surface-secondary {
+  background-color: var(--surface-secondary);
+}
+
+/* ========================================
+   NAVBAR AND FOOTER
+======================================== */
+
+.site-navbar,
+.site-footer {
+  background-color: var(--navbar-background);
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+/* ========================================
+   TEXT COLORS
+======================================== */
+
+.text-primary-theme {
+  color: var(--text-primary);
+}
+
+.text-secondary-theme {
+  color: var(--text-secondary);
+}
+
+/* ========================================
+   ACCENT
+======================================== */
+
+.accent-button {
+  background-color: var(--accent);
+  color: #FFFFFF;
+  transition: background-color 0.2s ease;
+}
+
+.accent-button:hover {
+  background-color: var(--accent-hover);
+}
+
+/* ========================================
+   INPUTS
+======================================== */
+
+.theme-input {
+  width: 100%;
+  background-color: var(--surface-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  outline: none;
+}
+
+.theme-input:focus {
+  border-color: var(--accent);
+}
+
+.theme-input::placeholder {
+  color: var(--text-secondary);
+}
+
+/* ========================================
+   SCROLLBAR
+======================================== */
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--background);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #9CA3AF;
+  border-radius: 10px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #374151;
+}

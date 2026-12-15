@@ -17,13 +17,17 @@ export default function ProductDetails({ product }) {
   const router = useRouter();
 
   const [selectedSize, setSelectedSize] = useState("");
-  const [selectedColor, setSelectedColor] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [selectedColor, setSelectedColor] = useState(
+    product?.colors?.[0]?.name ||
+      (typeof product?.colors?.[0] === "string"
+        ? product.colors[0]
+        : "")
+  );
 
+  const [quantity, setQuantity] = useState(1);
   const [wish, setWish] = useState([]);
   const [bagItems, setBagItems] = useState([]);
   const [bagCount, setBagCount] = useState(0);
-
   const [bagOpen, setBagOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [message, setMessage] = useState("");
@@ -31,6 +35,7 @@ export default function ProductDetails({ product }) {
   const [selectedImage, setSelectedImage] = useState(
     product?.image || ""
   );
+
   const [imagePreviewOpen, setImagePreviewOpen] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
 
@@ -43,17 +48,32 @@ export default function ProductDetails({ product }) {
         ? ["2-3Y", "4-5Y", "6-7Y", "8-9Y", "10-11Y"]
         : ["XS", "S", "M", "L", "XL", "XXL"];
 
-  // PRODUCT GALLERY
-  const galleryImages = useMemo(() => {
-    return [...new Set(
-      [product?.image, ...(product?.images || [])].filter(Boolean)
-    )];
-  }, [product]);
-
-  // COLOUR OPTIONS
   const colors = Array.isArray(product?.colors)
     ? product.colors
     : [];
+
+  useEffect(() => {
+    const firstColor = product?.colors?.[0];
+
+    setSelectedColor(
+      typeof firstColor === "string"
+        ? firstColor
+        : firstColor?.name || ""
+    );
+
+    setSelectedSize("");
+    setQuantity(1);
+    setSelectedImage(product?.image || "");
+    setMessage("");
+  }, [product?.id, product?.image, product?.colors]);
+
+  const galleryImages = useMemo(() => {
+    return [
+      ...new Set(
+        [product?.image, ...(product?.images || [])].filter(Boolean)
+      ),
+    ];
+  }, [product]);
 
   const discount =
     product?.mrp > product?.price && product?.mrp > 0
@@ -62,7 +82,6 @@ export default function ProductDetails({ product }) {
         )
       : 0;
 
-  // LOAD CART AND WISHLIST
   const loadSavedData = useCallback(() => {
     try {
       const savedBag = JSON.parse(
@@ -73,12 +92,18 @@ export default function ProductDetails({ product }) {
         localStorage.getItem("styla_wish") || "[]"
       );
 
+      const savedVariants = JSON.parse(
+        localStorage.getItem("styla_bag_variants") || "{}"
+      );
+
       const updatedItems = Object.entries(savedBag)
         .map(([id, qty]) => ({
           product: PRODUCTS.find(
             (item) => item.id === Number(id)
           ),
           quantity: Number(qty),
+          color: savedVariants[id]?.color || "",
+          size: savedVariants[id]?.size || "",
         }))
         .filter(
           (item) =>
@@ -105,7 +130,6 @@ export default function ProductDetails({ product }) {
     }
   }, []);
 
-  // INITIAL LOAD
   useEffect(() => {
     const savedTheme =
       localStorage.getItem("styla_dark") === "1";
@@ -131,13 +155,15 @@ export default function ProductDetails({ product }) {
     };
   }, [loadSavedData]);
 
-  // SAVE THIS PRODUCT TO RECENTLY VIEWED
   useEffect(() => {
     if (!product?.id) return;
 
     try {
       const key = "styla_recently_viewed";
-      const saved = JSON.parse(localStorage.getItem(key) || "[]");
+
+      const saved = JSON.parse(
+        localStorage.getItem(key) || "[]"
+      );
 
       const updated = [
         product.id,
@@ -148,12 +174,20 @@ export default function ProductDetails({ product }) {
 
       localStorage.setItem(key, JSON.stringify(updated));
     } catch (error) {
-      console.error("Could not save recently viewed products:", error);
+      console.error(
+        "Could not save recently viewed products:",
+        error
+      );
     }
   }, [product?.id]);
 
   // ADD PRODUCT TO BAG
   const addToBag = () => {
+    if (colors.length > 0 && !selectedColor) {
+      setMessage("Please select a colour first.");
+      return false;
+    }
+
     if (needsSize && !selectedSize) {
       setMessage("Please select a size first.");
       return false;
@@ -164,17 +198,34 @@ export default function ProductDetails({ product }) {
         localStorage.getItem("styla_bag") || "{}"
       );
 
+      const savedVariants = JSON.parse(
+        localStorage.getItem("styla_bag_variants") || "{}"
+      );
+
       savedBag[product.id] =
         (Number(savedBag[product.id]) || 0) + quantity;
+
+      savedVariants[product.id] = {
+        color: selectedColor || "",
+        size: selectedSize || "",
+      };
 
       localStorage.setItem(
         "styla_bag",
         JSON.stringify(savedBag)
       );
 
+      localStorage.setItem(
+        "styla_bag_variants",
+        JSON.stringify(savedVariants)
+      );
+
       loadSavedData();
 
-      setMessage("Product added to your bag successfully!");
+      setMessage(
+        "Product with selected colour and size added to your bag!"
+      );
+
       return true;
     } catch (error) {
       console.error("Unable to add product:", error);
@@ -183,7 +234,6 @@ export default function ProductDetails({ product }) {
     }
   };
 
-  // BUY NOW
   const handleBuyNow = () => {
     const added = addToBag();
 
@@ -199,11 +249,16 @@ export default function ProductDetails({ product }) {
         localStorage.getItem("styla_bag") || "{}"
       );
 
+      const savedVariants = JSON.parse(
+        localStorage.getItem("styla_bag_variants") || "{}"
+      );
+
       const nextQuantity =
         (Number(savedBag[id]) || 0) + change;
 
       if (nextQuantity <= 0) {
         delete savedBag[id];
+        delete savedVariants[id];
       } else {
         savedBag[id] = nextQuantity;
       }
@@ -211,6 +266,11 @@ export default function ProductDetails({ product }) {
       localStorage.setItem(
         "styla_bag",
         JSON.stringify(savedBag)
+      );
+
+      localStorage.setItem(
+        "styla_bag_variants",
+        JSON.stringify(savedVariants)
       );
 
       loadSavedData();
@@ -260,14 +320,12 @@ export default function ProductDetails({ product }) {
     });
   };
 
-  // CART TOTAL
   const bagTotal = bagItems.reduce(
     (total, item) =>
       total + item.product.price * item.quantity,
     0
   );
 
-  // SIMILAR PRODUCTS
   const similarProducts = PRODUCTS.filter(
     (item) =>
       item.cat === product.cat &&
@@ -296,7 +354,6 @@ export default function ProductDetails({ product }) {
       />
 
       <main className="mx-auto max-w-[1500px] px-4 py-8 lg:px-8">
-
         {/* BREADCRUMB */}
         <div className="mb-6 text-xs text-gray-500 dark:text-gray-400">
           <Link href="/" className="hover:text-rose-600">
@@ -311,7 +368,6 @@ export default function ProductDetails({ product }) {
         </div>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12">
-
           {/* PRODUCT GALLERY */}
           <section>
             <div
@@ -346,7 +402,6 @@ export default function ProductDetails({ product }) {
               </span>
             </div>
 
-            {/* THUMBNAILS */}
             {galleryImages.length > 1 && (
               <div className="mt-4 flex flex-wrap gap-3">
                 {galleryImages.map((image, index) => (
@@ -374,7 +429,6 @@ export default function ProductDetails({ product }) {
 
           {/* PRODUCT INFORMATION */}
           <section className="py-2">
-
             <p className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
               {product.brand}
             </p>
@@ -383,7 +437,6 @@ export default function ProductDetails({ product }) {
               {product.name}
             </h1>
 
-            {/* RATING */}
             {product.rating != null && (
               <div className="mt-4 inline-flex items-center gap-2 rounded border border-gray-200 px-3 py-2 dark:border-gray-700">
                 <span className="font-bold text-[#282C3F] dark:text-white">
@@ -523,7 +576,9 @@ export default function ProductDetails({ product }) {
                   type="button"
                   disabled={quantity <= 1}
                   onClick={() =>
-                    setQuantity((current) => Math.max(1, current - 1))
+                    setQuantity((current) =>
+                      Math.max(1, current - 1)
+                    )
                   }
                   className="disabled:opacity-40 dark:text-white"
                   aria-label="Decrease quantity"
@@ -539,7 +594,9 @@ export default function ProductDetails({ product }) {
                   type="button"
                   disabled={quantity >= 10}
                   onClick={() =>
-                    setQuantity((current) => Math.min(10, current + 1))
+                    setQuantity((current) =>
+                      Math.min(10, current + 1)
+                    )
                   }
                   className="disabled:opacity-40 dark:text-white"
                   aria-label="Increase quantity"
@@ -583,7 +640,7 @@ export default function ProductDetails({ product }) {
               <p
                 role="status"
                 className={`mt-4 text-sm font-medium ${
-                  message.includes("successfully")
+                  message.includes("added")
                     ? "text-green-600"
                     : "text-rose-600"
                 }`}
@@ -811,56 +868,66 @@ export default function ProductDetails({ product }) {
               </p>
             </div>
           ) : (
-            bagItems.map(({ product: item, quantity: qty }) => (
-              <div
-                key={item.id}
-                className="flex items-center gap-3 border-b border-gray-200 py-4 dark:border-gray-800"
-              >
-                <img
-                  src={item.image}
-                  alt={item.name}
-                  className="h-16 w-16 shrink-0 rounded object-cover"
-                />
+            bagItems.map(
+              ({ product: item, quantity: qty, color, size }) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-3 border-b border-gray-200 py-4 dark:border-gray-800"
+                >
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    className="h-16 w-16 shrink-0 rounded object-cover"
+                  />
 
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[#282C3F] dark:text-white">
-                    {item.brand}
-                  </p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-[#282C3F] dark:text-white">
+                      {item.brand}
+                    </p>
 
-                  <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                    {item.name}
-                  </p>
+                    <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+                      {item.name}
+                    </p>
 
-                  <p className="mt-1 text-sm font-bold text-[#282C3F] dark:text-white">
-                    {inr(item.price)}
-                  </p>
+                    {(color || size) && (
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {color ? `Colour: ${color}` : ""}
+                        {color && size ? " · " : ""}
+                        {size ? `Size: ${size}` : ""}
+                      </p>
+                    )}
+
+                    <p className="mt-1 text-sm font-bold text-[#282C3F] dark:text-white">
+                      {inr(item.price)}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => updateBagQuantity(item.id, -1)}
+                      aria-label="Decrease quantity"
+                      className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700 dark:text-white"
+                    >
+                      −
+                    </button>
+
+                    <span className="w-4 text-center text-sm text-[#282C3F] dark:text-white">
+                      {qty}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => updateBagQuantity(item.id, 1)}
+                      aria-label="Increase quantity"
+                      className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700 dark:text-white"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => updateBagQuantity(item.id, -1)}
-                    aria-label="Decrease quantity"
-                    className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700 dark:text-white"
-                  >
-                    −
-                  </button>
-
-                  <span className="w-4 text-center text-sm text-[#282C3F] dark:text-white">
-                    {qty}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => updateBagQuantity(item.id, 1)}
-                    aria-label="Increase quantity"
-                    className="h-7 w-7 rounded border border-gray-300 dark:border-gray-700 dark:text-white"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            ))
+              )
+            )
           )}
         </div>
 

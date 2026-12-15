@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -90,13 +91,14 @@ export default function Footer({
   };
 
   return (
-    <footer className="border-t border-gray-800 bg-[#171923] text-white">
+    <footer className="border-t border-gray-200 bg-white text-[#282C3F] transition-colors dark:border-[#1F2937] dark:bg-[#111827] dark:text-white">
 
       {/* NEWSLETTER */}
-      <div className="border-b border-gray-800 px-4 py-12">
+      <div className="border-b border-gray-200 px-4 py-12 dark:border-[#1F2937]">
         <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-6 md:flex-row">
+
           <div>
-            <p className="text-xs font-extrabold tracking-[0.25em] text-rose-500">
+            <p className="text-xs font-extrabold tracking-[0.25em] text-[#FF3F6C]">
               STAY IN THE LOOP
             </p>
 
@@ -104,7 +106,7 @@ export default function Footer({
               Get style updates first.
             </h2>
 
-            <p className="mt-2 max-w-lg text-sm text-gray-400">
+            <p className="mt-2 max-w-lg text-sm text-gray-500 dark:text-gray-400">
               Subscribe for new arrivals, exclusive offers
               and fashion updates.
             </p>
@@ -125,13 +127,13 @@ export default function Footer({
                 }}
                 placeholder="Enter your email address"
                 aria-label="Email address"
-                className="min-w-0 flex-1 rounded border border-gray-700 bg-[#222531] px-4 py-3 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-rose-500"
+                className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-[#282C3F] outline-none transition placeholder:text-gray-400 focus:border-[#FF3F6C] dark:border-[#374151] dark:bg-[#0B1220] dark:text-white dark:placeholder:text-gray-500"
               />
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded bg-rose-600 px-5 py-3 text-xs font-extrabold tracking-wider text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-lg bg-[#FF3F6C] px-5 py-3 text-xs font-extrabold tracking-wider text-white transition hover:bg-[#e8325e] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting ? "JOINING..." : "JOIN"}
               </button>
@@ -140,12 +142,13 @@ export default function Footer({
             {message && (
               <p
                 role="status"
-                className="mt-3 text-xs text-gray-300"
+                className="mt-3 text-xs text-gray-500 dark:text-gray-300"
               >
                 {message}
               </p>
             )}
           </div>
+
         </div>
       </div>
 
@@ -154,14 +157,15 @@ export default function Footer({
 
         {/* BRAND */}
         <div className="col-span-2 md:col-span-1">
+
           <Link
             href="/"
             className="inline-block text-3xl font-black tracking-tight"
           >
-            STYLA<span className="text-rose-500">.</span>
+            STYLA<span className="text-[#FF3F6C]">.</span>
           </Link>
 
-          <p className="mt-4 max-w-xs text-sm leading-6 text-gray-400">
+          <p className="mt-4 max-w-xs text-sm leading-6 text-gray-500 dark:text-gray-400">
             Your style. Your statement. Discover fashion
             that makes every day feel special.
           </p>
@@ -175,13 +179,14 @@ export default function Footer({
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={item.label}
-                  className="grid h-9 w-9 place-items-center rounded-full border border-gray-700 text-xs font-bold transition hover:border-rose-500 hover:bg-rose-600"
+                  className="grid h-9 w-9 place-items-center rounded-full border border-gray-300 text-xs font-bold transition hover:border-[#FF3F6C] hover:bg-[#FF3F6C] hover:text-white dark:border-gray-700"
                 >
                   {item.initial}
                 </a>
               ))}
             </div>
           )}
+
         </div>
 
         {/* SHOP */}
@@ -190,13 +195,13 @@ export default function Footer({
             SHOP
           </h3>
 
-          <ul className="space-y-3 text-sm text-gray-400">
+          <ul className="space-y-3 text-sm text-gray-500 dark:text-gray-400">
             {shoppingCategories.map((category) => (
               <li key={category}>
                 <button
                   type="button"
                   onClick={() => handleCategory(category)}
-                  className="text-left transition hover:text-rose-500"
+                  className="text-left transition hover:text-[#FF3F6C]"
                 >
                   {category}
                 </button>
@@ -211,12 +216,12 @@ export default function Footer({
             CUSTOMER CARE
           </h3>
 
-          <ul className="space-y-3 text-sm text-gray-400">
+          <ul className="space-y-3 text-sm text-gray-500 dark:text-gray-400">
             {customerLinks.map((item) => (
               <li key={item.label}>
                 <Link
                   href={item.href}
-                  className="transition hover:text-rose-500"
+                  className="transition hover:text-[#FF3F6C]"
                 >
                   {item.label}
                 </Link>
@@ -231,12 +236,12 @@ export default function Footer({
             ABOUT STYLA
           </h3>
 
-          <ul className="space-y-3 text-sm text-gray-400">
+          <ul className="space-y-3 text-sm text-gray-500 dark:text-gray-400">
             {aboutLinks.map((item) => (
               <li key={item.label}>
                 <Link
                   href={item.href}
-                  className="transition hover:text-rose-500"
+                  className="transition hover:text-[#FF3F6C]"
                 >
                   {item.label}
                 </Link>
@@ -244,13 +249,15 @@ export default function Footer({
             ))}
           </ul>
         </div>
+
       </div>
 
       {/* TRUST INFORMATION */}
-      <div className="border-t border-gray-800">
-        <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-5 px-4 py-7 text-center text-xs text-gray-400 sm:grid-cols-3">
+      <div className="border-t border-gray-200 dark:border-[#1F2937]">
+        <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-5 px-4 py-7 text-center text-xs text-gray-500 dark:text-gray-400 sm:grid-cols-3">
+
           <div>
-            <p className="font-bold text-white">
+            <p className="font-bold text-[#282C3F] dark:text-white">
               Secure Shopping
             </p>
             <p className="mt-1">
@@ -259,7 +266,7 @@ export default function Footer({
           </div>
 
           <div>
-            <p className="font-bold text-white">
+            <p className="font-bold text-[#282C3F] dark:text-white">
               Easy Returns
             </p>
             <p className="mt-1">
@@ -268,19 +275,21 @@ export default function Footer({
           </div>
 
           <div>
-            <p className="font-bold text-white">
+            <p className="font-bold text-[#282C3F] dark:text-white">
               Customer Support
             </p>
             <p className="mt-1">
               We're here to help
             </p>
           </div>
+
         </div>
       </div>
 
       {/* BOTTOM BAR */}
-      <div className="border-t border-gray-800">
-        <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-3 px-4 py-5 text-center text-xs text-gray-500 sm:flex-row">
+      <div className="border-t border-gray-200 dark:border-[#1F2937]">
+        <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-3 px-4 py-5 text-center text-xs text-gray-500 dark:text-gray-400 sm:flex-row">
+
           <p>
             © {new Date().getFullYear()} STYLA.
             All rights reserved.
@@ -288,11 +297,13 @@ export default function Footer({
 
           <p>
             Made with{" "}
-            <span className="text-rose-500">♥</span>{" "}
+            <span className="text-[#FF3F6C]">♥</span>{" "}
             for fashion lovers.
           </p>
+
         </div>
       </div>
+
     </footer>
   );
 }

@@ -20,6 +20,12 @@ export const PRODUCTS = [
     e: "👕",
     g: "from-sky-200 to-blue-300",
     image: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "White", value: "#FFFFFF" },
+      { name: "Black", value: "#171717" },
+      { name: "Sky Blue", value: "#7DD3FC" },
+      { name: "Olive", value: "#75845C" },
+    ],
   },
   {
     id: 2,
@@ -32,6 +38,11 @@ export const PRODUCTS = [
     e: "👖",
     g: "from-indigo-200 to-indigo-400",
     image: "https://images.unsplash.com/photo-1542272604-787c3835535d?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Dark Blue", value: "#263B69" },
+      { name: "Light Blue", value: "#8CAED0" },
+      { name: "Black", value: "#171717" },
+    ],
   },
   {
     id: 3,
@@ -44,6 +55,11 @@ export const PRODUCTS = [
     e: "👔",
     g: "from-slate-200 to-slate-400",
     image: "https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "White", value: "#FFFFFF" },
+      { name: "Blue", value: "#4776AB" },
+      { name: "Black", value: "#171717" },
+    ],
   },
   {
     id: 4,
@@ -56,6 +72,11 @@ export const PRODUCTS = [
     e: "👟",
     g: "from-orange-200 to-red-300",
     image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Red", value: "#DC2626" },
+      { name: "White", value: "#FFFFFF" },
+      { name: "Black", value: "#171717" },
+    ],
   },
   {
     id: 5,
@@ -68,6 +89,11 @@ export const PRODUCTS = [
     e: "👗",
     g: "from-pink-200 to-rose-400",
     image: "https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Pink", value: "#F9A8D4" },
+      { name: "Red", value: "#DC2626" },
+      { name: "Black", value: "#171717" },
+    ],
   },
   {
     id: 6,
@@ -80,6 +106,11 @@ export const PRODUCTS = [
     e: "🥻",
     g: "from-amber-200 to-orange-300",
     image: "https://images.unsplash.com/photo-1583391733956-6c78276477e3?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Mustard", value: "#D6A32D" },
+      { name: "Maroon", value: "#800020" },
+      { name: "Green", value: "#477A52" },
+    ],
   },
   {
     id: 7,
@@ -92,6 +123,11 @@ export const PRODUCTS = [
     e: "👡",
     g: "from-fuchsia-200 to-pink-300",
     image: "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Pink", value: "#EC4899" },
+      { name: "Beige", value: "#D6BFA5" },
+      { name: "Black", value: "#171717" },
+    ],
   },
   {
     id: 8,
@@ -104,6 +140,11 @@ export const PRODUCTS = [
     e: "👜",
     g: "from-yellow-200 to-amber-400",
     image: "https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Tan", value: "#B77945" },
+      { name: "Black", value: "#171717" },
+      { name: "Cream", value: "#F5E8D2" },
+    ],
   },
   {
     id: 9,
@@ -116,6 +157,11 @@ export const PRODUCTS = [
     e: "🕶️",
     g: "from-teal-200 to-cyan-400",
     image: "https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Gold", value: "#D4AF37" },
+      { name: "Silver", value: "#C0C0C0" },
+      { name: "Black", value: "#171717" },
+    ],
   },
   {
     id: 10,
@@ -128,6 +174,11 @@ export const PRODUCTS = [
     e: "⌚",
     g: "from-stone-200 to-stone-400",
     image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Silver", value: "#C0C0C0" },
+      { name: "Gold", value: "#D4AF37" },
+      { name: "Black", value: "#171717" },
+    ],
   },
   {
     id: 11,
@@ -140,6 +191,11 @@ export const PRODUCTS = [
     e: "🧥",
     g: "from-lime-200 to-green-300",
     image: "https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Green", value: "#4D8C55" },
+      { name: "Blue", value: "#3B82F6" },
+      { name: "Yellow", value: "#FACC15" },
+    ],
   },
   {
     id: 12,
@@ -152,6 +208,11 @@ export const PRODUCTS = [
     e: "🩳",
     g: "from-cyan-200 to-sky-300",
     image: "https://images.unsplash.com/photo-1503919005314-30d93d07d823?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Blue", value: "#3B82F6" },
+      { name: "Black", value: "#171717" },
+      { name: "Grey", value: "#9CA3AF" },
+    ],
   },
   {
     id: 13,
@@ -164,6 +225,11 @@ export const PRODUCTS = [
     e: "🧣",
     g: "from-red-200 to-rose-300",
     image: "https://images.unsplash.com/photo-1601924994987-69e26d50dc26?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Red", value: "#DC2626" },
+      { name: "Beige", value: "#D6BFA5" },
+      { name: "Grey", value: "#9CA3AF" },
+    ],
   },
   {
     id: 14,
@@ -176,6 +242,11 @@ export const PRODUCTS = [
     e: "🧥",
     g: "from-blue-200 to-indigo-300",
     image: "https://images.unsplash.com/photo-1543076447-215ad9ba6923?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Blue", value: "#4776AB" },
+      { name: "Black", value: "#171717" },
+      { name: "Light Blue", value: "#8CAED0" },
+    ],
   },
   {
     id: 15,
@@ -188,6 +259,11 @@ export const PRODUCTS = [
     e: "🎒",
     g: "from-emerald-200 to-teal-300",
     image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Olive", value: "#75845C" },
+      { name: "Black", value: "#171717" },
+      { name: "Beige", value: "#D6BFA5" },
+    ],
   },
   {
     id: 16,
@@ -200,5 +276,10 @@ export const PRODUCTS = [
     e: "👞",
     g: "from-neutral-300 to-neutral-500",
     image: "https://images.unsplash.com/photo-1614252369475-531eba835eb1?auto=format&fit=crop&w=800&q=85",
+    colors: [
+      { name: "Brown", value: "#8B5E3C" },
+      { name: "Black", value: "#171717" },
+      { name: "Tan", value: "#B77945" },
+    ],
   },
 ];

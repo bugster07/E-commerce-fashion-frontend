@@ -1,9 +1,11 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SITE_CONFIG } from "../lib/siteConfig";
+
+const THEME_KEY = "styla_dark";
 
 export default function Navbar({
   cat = "All",
@@ -14,16 +16,49 @@ export default function Navbar({
   bagCount = 0,
   onBagClick,
   onThemeToggle,
-  isDark = false,
+  isDark,
 }) {
   const router = useRouter();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState(null);
   const [mobileCategory, setMobileCategory] = useState(null);
+  const [localDark, setLocalDark] = useState(false);
 
   const navigation = SITE_CONFIG.navigation || [];
   const megaMenu = SITE_CONFIG.megaMenu || {};
+
+  const currentDark =
+    typeof isDark === "boolean" ? isDark : localDark;
+
+  // Synchronize the theme across the entire application.
+  useEffect(() => {
+    const savedTheme = localStorage.getItem(THEME_KEY);
+    const initialDark = savedTheme === "true";
+
+    setLocalDark(initialDark);
+    document.documentElement.classList.toggle(
+      "dark",
+      initialDark
+    );
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle(
+      "dark",
+      currentDark
+    );
+
+    localStorage.setItem(THEME_KEY, String(currentDark));
+  }, [currentDark]);
+
+  const toggleTheme = () => {
+    if (onThemeToggle) {
+      onThemeToggle();
+    } else {
+      setLocalDark((previous) => !previous);
+    }
+  };
 
   const handleCategory = (category) => {
     setCat?.(category);
@@ -63,52 +98,64 @@ export default function Navbar({
 
   const handleProfileClick = () => {
     setMobileOpen(false);
-    router.push("/profile");;
+    router.push("/profile");
   };
 
   return (
     <header
       onMouseLeave={() => setActiveMenu(null)}
-      className="sticky top-0 z-50 border-b border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900"
+      className="sticky top-0 z-50 border-b border-[#EAEAEA] bg-white text-[#282C3F] shadow-sm transition-colors dark:border-[#1F2937] dark:bg-[#111827] dark:text-white"
     >
       {/* MAIN NAVBAR */}
       <div className="relative mx-auto flex h-[76px] max-w-[1600px] items-center gap-5 px-4 lg:px-8">
+
         {/* LOGO */}
         <button
           type="button"
           onClick={handleLogo}
-          className="shrink-0 text-3xl font-black tracking-tight text-rose-600"
+          className="shrink-0 text-3xl font-black tracking-tight text-[#FF3F6C]"
         >
           {SITE_CONFIG.brand.name}
-          <span className="text-gray-900 dark:text-white">.</span>
+          <span className="text-[#282C3F] dark:text-white">.</span>
         </button>
 
         {/* DESKTOP NAVIGATION */}
         <nav className="hidden h-full flex-1 items-center justify-center gap-5 xl:flex">
           {navigation.map((item) => {
-            const hasMenu = Boolean(megaMenu[item.category]?.length);
+            const hasMenu = Boolean(
+              megaMenu[item.category]?.length
+            );
+
+            const active =
+              cat === item.category ||
+              activeMenu === item.category;
 
             return (
               <button
                 key={item.label}
                 type="button"
                 onMouseEnter={() =>
-                  setActiveMenu(hasMenu ? item.category : null)
+                  setActiveMenu(
+                    hasMenu ? item.category : null
+                  )
                 }
-                onClick={() => handleCategory(item.category)}
-                className={`relative flex h-full items-center text-[12px] font-extrabold tracking-wide transition hover:text-rose-600 ${cat === item.category || activeMenu === item.category
-                    ? "text-rose-600"
-                    : "text-gray-800 dark:text-gray-200"
-                  }`}
+                onClick={() =>
+                  handleCategory(item.category)
+                }
+                className={`relative flex h-full items-center text-[12px] font-extrabold tracking-wide transition hover:text-[#FF3F6C] ${
+                  active
+                    ? "text-[#FF3F6C]"
+                    : "text-[#282C3F] dark:text-gray-200"
+                }`}
               >
                 {item.label}
 
-                {(cat === item.category || activeMenu === item.category) && (
-                  <span className="absolute bottom-0 left-0 h-[3px] w-full bg-rose-600" />
+                {active && (
+                  <span className="absolute bottom-0 left-0 h-[3px] w-full bg-[#FF3F6C]" />
                 )}
 
                 {item.label === "STUDIO" && (
-                  <span className="absolute -right-7 top-4 text-[9px] font-bold text-rose-600">
+                  <span className="absolute -right-7 top-4 text-[9px] font-bold text-[#FF3F6C]">
                     NEW
                   </span>
                 )}
@@ -118,7 +165,7 @@ export default function Navbar({
         </nav>
 
         {/* DESKTOP SEARCH */}
-        <div className="hidden min-w-0 max-w-[360px] flex-1 items-center rounded-md bg-gray-100 px-3 py-3 focus-within:bg-white focus-within:ring-1 focus-within:ring-rose-300 lg:flex dark:bg-gray-800 dark:focus-within:bg-gray-900">
+        <div className="hidden min-w-0 max-w-[360px] flex-1 items-center rounded-md bg-[#F5F5F5] px-3 py-3 transition focus-within:bg-white focus-within:ring-1 focus-within:ring-[#FF3F6C] lg:flex dark:bg-[#0B1220] dark:focus-within:bg-[#0B1220]">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -133,22 +180,25 @@ export default function Navbar({
           <input
             type="search"
             value={q}
-            onChange={(e) => setQ?.(e.target.value)}
+            onChange={(event) =>
+              setQ?.(event.target.value)
+            }
             placeholder="Search for products, brands and more"
-            className="w-full bg-transparent text-xs outline-none placeholder:text-gray-500 dark:text-white"
+            className="w-full bg-transparent text-xs text-[#282C3F] outline-none placeholder:text-gray-500 dark:text-white"
           />
         </div>
 
         {/* ACTION BUTTONS */}
         <div className="ml-auto flex shrink-0 items-center gap-3 sm:gap-6">
+
           {/* THEME */}
           <button
             type="button"
-            onClick={onThemeToggle}
+            onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="flex flex-col items-center gap-1 text-gray-800 hover:text-rose-600 dark:text-gray-200"
+            className="flex flex-col items-center gap-1 text-[#282C3F] transition hover:text-[#FF3F6C] dark:text-gray-200"
           >
-            {isDark ? (
+            {currentDark ? (
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -172,7 +222,7 @@ export default function Navbar({
             )}
 
             <span className="hidden text-[11px] font-bold sm:block">
-              {isDark ? "Light" : "Dark"}
+              {currentDark ? "Light" : "Dark"}
             </span>
           </button>
 
@@ -181,7 +231,7 @@ export default function Navbar({
             type="button"
             onClick={handleProfileClick}
             aria-label="Profile"
-            className="flex flex-col items-center gap-1 text-gray-800 hover:text-rose-600 dark:text-gray-200"
+            className="flex flex-col items-center gap-1 text-[#282C3F] transition hover:text-[#FF3F6C] dark:text-gray-200"
           >
             <svg
               viewBox="0 0 24 24"
@@ -203,7 +253,7 @@ export default function Navbar({
             type="button"
             onClick={handleWishlistClick}
             aria-label="Wishlist"
-            className="relative flex flex-col items-center gap-1 text-gray-800 hover:text-rose-600 dark:text-gray-200"
+            className="relative flex flex-col items-center gap-1 text-[#282C3F] transition hover:text-[#FF3F6C] dark:text-gray-200"
           >
             <svg
               viewBox="0 0 24 24"
@@ -216,7 +266,7 @@ export default function Navbar({
             </svg>
 
             {wishCount > 0 && (
-              <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
+              <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF3F6C] px-1 text-[9px] font-bold text-white">
                 {wishCount}
               </span>
             )}
@@ -231,7 +281,7 @@ export default function Navbar({
             type="button"
             onClick={onBagClick}
             aria-label="Shopping bag"
-            className="relative flex flex-col items-center gap-1 text-gray-800 hover:text-rose-600 dark:text-gray-200"
+            className="relative flex flex-col items-center gap-1 text-[#282C3F] transition hover:text-[#FF3F6C] dark:text-gray-200"
           >
             <svg
               viewBox="0 0 24 24"
@@ -245,7 +295,7 @@ export default function Navbar({
             </svg>
 
             {bagCount > 0 && (
-              <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
+              <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF3F6C] px-1 text-[9px] font-bold text-white">
                 {bagCount}
               </span>
             )}
@@ -258,10 +308,12 @@ export default function Navbar({
           {/* MOBILE MENU */}
           <button
             type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
+            onClick={() =>
+              setMobileOpen((previous) => !previous)
+            }
             aria-label="Toggle navigation"
             aria-expanded={mobileOpen}
-            className="text-gray-900 dark:text-white xl:hidden"
+            className="text-[#282C3F] dark:text-white xl:hidden"
           >
             <svg
               viewBox="0 0 24 24"
@@ -284,12 +336,12 @@ export default function Navbar({
       {activeMenu && megaMenu[activeMenu] && (
         <div
           onMouseEnter={() => setActiveMenu(activeMenu)}
-          className="absolute left-0 top-full hidden w-full border-t border-gray-100 bg-white shadow-xl xl:block dark:border-gray-800 dark:bg-gray-900"
+          className="absolute left-0 top-full hidden w-full border-t border-[#EAEAEA] bg-white shadow-xl xl:block dark:border-[#1F2937] dark:bg-[#111827]"
         >
           <div className="mx-auto grid max-w-[1250px] grid-cols-4 gap-8 px-10 py-8">
-            {megaMenu[activeMenu].map((column, index) => (
+            {megaMenu[activeMenu].map((column) => (
               <div key={column.title}>
-                <h3 className="mb-4 text-xs font-extrabold uppercase tracking-wide text-rose-600">
+                <h3 className="mb-4 text-xs font-extrabold uppercase tracking-wide text-[#FF3F6C]">
                   {column.title}
                 </h3>
 
@@ -299,7 +351,7 @@ export default function Navbar({
                       key={item}
                       type="button"
                       onClick={() => handleSearch(item)}
-                      className="text-left text-[13px] text-gray-600 transition hover:translate-x-1 hover:text-rose-600 dark:text-gray-300"
+                      className="text-left text-[13px] text-gray-600 transition hover:translate-x-1 hover:text-[#FF3F6C] dark:text-gray-300"
                     >
                       {item}
                     </button>
@@ -309,11 +361,11 @@ export default function Navbar({
             ))}
           </div>
 
-          <div className="border-t border-gray-100 bg-gray-50 px-8 py-3 text-center dark:border-gray-800 dark:bg-gray-800">
+          <div className="border-t border-[#EAEAEA] bg-[#F5F5F5] px-8 py-3 text-center dark:border-[#1F2937] dark:bg-[#0B1220]">
             <button
               type="button"
               onClick={() => handleCategory(activeMenu)}
-              className="text-xs font-extrabold tracking-wide text-rose-600 hover:underline"
+              className="text-xs font-extrabold tracking-wide text-[#FF3F6C] hover:underline"
             >
               EXPLORE ALL {activeMenu.toUpperCase()} PRODUCTS →
             </button>
@@ -323,38 +375,45 @@ export default function Navbar({
 
       {/* MOBILE SEARCH */}
       <div className="px-4 pb-3 lg:hidden">
-        <div className="flex items-center rounded-md bg-gray-100 px-3 py-2.5 dark:bg-gray-800">
+        <div className="flex items-center rounded-md bg-[#F5F5F5] px-3 py-2.5 dark:bg-[#0B1220]">
           <span className="mr-2 text-gray-500">⌕</span>
+
           <input
             type="search"
             value={q}
-            onChange={(e) => setQ?.(e.target.value)}
+            onChange={(event) =>
+              setQ?.(event.target.value)
+            }
             placeholder="Search products and brands"
-            className="w-full bg-transparent text-xs outline-none dark:text-white"
+            className="w-full bg-transparent text-xs text-[#282C3F] outline-none placeholder:text-gray-500 dark:text-white"
           />
         </div>
       </div>
 
       {/* MOBILE NAVIGATION */}
       {mobileOpen && (
-        <nav className="border-t border-gray-100 bg-white px-4 py-3 xl:hidden dark:border-gray-800 dark:bg-gray-900">
+        <nav className="border-t border-[#EAEAEA] bg-white px-4 py-3 xl:hidden dark:border-[#1F2937] dark:bg-[#111827]">
           {navigation.map((item) => {
             const columns = megaMenu[item.category] || [];
-            const isExpanded = mobileCategory === item.category;
+            const isExpanded =
+              mobileCategory === item.category;
 
             return (
               <div
                 key={item.label}
-                className="border-b border-gray-100 dark:border-gray-800"
+                className="border-b border-[#EAEAEA] dark:border-[#1F2937]"
               >
                 <div className="flex items-center justify-between">
                   <button
                     type="button"
-                    onClick={() => handleCategory(item.category)}
-                    className={`py-3 text-left text-sm font-bold ${cat === item.category
-                        ? "text-rose-600"
-                        : "text-gray-800 dark:text-gray-200"
-                      }`}
+                    onClick={() =>
+                      handleCategory(item.category)
+                    }
+                    className={`py-3 text-left text-sm font-bold ${
+                      cat === item.category
+                        ? "text-[#FF3F6C]"
+                        : "text-[#282C3F] dark:text-gray-200"
+                    }`}
                   >
                     {item.label}
                   </button>
@@ -380,7 +439,7 @@ export default function Navbar({
                   <div className="grid grid-cols-2 gap-5 pb-5">
                     {columns.map((column) => (
                       <div key={column.title}>
-                        <h3 className="mb-2 text-xs font-bold text-rose-600">
+                        <h3 className="mb-2 text-xs font-bold text-[#FF3F6C]">
                           {column.title}
                         </h3>
 
@@ -389,7 +448,9 @@ export default function Navbar({
                             <button
                               key={itemName}
                               type="button"
-                              onClick={() => handleSearch(itemName)}
+                              onClick={() =>
+                                handleSearch(itemName)
+                              }
                               className="text-left text-xs text-gray-600 dark:text-gray-300"
                             >
                               {itemName}

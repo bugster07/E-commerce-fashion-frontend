@@ -9,15 +9,13 @@ const manrope = Manrope({
 
 export const metadata = {
   title: "Styla – Fashion for everyone",
-  description: "Myntra-style demo storefront",
+  description: "Fashion that defines you. Discover your style with Styla.",
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
-      <body
-        className={`${manrope.className} bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100`}
-      >
+    <html lang="en" suppressHydrationWarning>
+      <body className={manrope.className}>
         {children}
       </body>
     </html>
