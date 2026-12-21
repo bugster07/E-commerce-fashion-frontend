@@ -9,7 +9,6 @@ const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 
 export default function NewArrivals({ wish = [], onAdd, onWish }) {
   // Current data source: last five products in PRODUCTS.
-  // Actual newest-first ordering requires a product date field.
   const newProducts = [...PRODUCTS].slice(-5).reverse();
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -24,19 +23,13 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
     );
   }, [totalProducts]);
 
-  // Automatic carousel.
+  // Automatic carousel rotation every 2 seconds.
   useEffect(() => {
     if (paused || totalProducts <= 4) return;
 
-    const mediaQuery = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    );
-
-    if (mediaQuery.matches) return;
-
     const interval = setInterval(() => {
       setActiveIndex((current) => (current + 1) % totalProducts);
-    }, 3500);
+    }, 2000);
 
     return () => clearInterval(interval);
   }, [paused, totalProducts]);
@@ -71,14 +64,6 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
     <section
       className="mx-auto max-w-[1500px] px-4 py-10 sm:py-12 lg:px-8"
       aria-label="New fashion arrivals"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          setPaused(false);
-        }
-      }}
     >
       {/* HEADER */}
       <div className="mb-7 flex items-end justify-between gap-3 sm:mb-8">
@@ -129,7 +114,9 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
           return (
             <article
               key={p.id}
-              className="group overflow-hidden rounded-xl border border-gray-100 bg-white transition duration-300 hover:-translate-y-1 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900"
+              onMouseEnter={() => setPaused(true)}
+              onMouseLeave={() => setPaused(false)}
+              className="group relative z-0 transform-gpu overflow-hidden rounded-xl border border-gray-100 bg-white transition-all duration-300 ease-out hover:z-10 hover:scale-[1.03] hover:shadow-xl focus-within:z-10 dark:border-gray-800 dark:bg-gray-900 motion-reduce:hover:scale-100"
             >
               {/* PRODUCT IMAGE */}
               <div
@@ -151,7 +138,7 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
                       src={p.image}
                       alt={p.name}
                       loading="lazy"
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      className="absolute inset-0 h-full w-full object-cover"
                       onError={(event) => {
                         event.currentTarget.style.display = "none";
                       }}

@@ -46,18 +46,9 @@ export default function HeroSection({ onShop }) {
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
 
-  const nextSlide = () => {
-    setActive((prev) => (prev + 1) % slides.length);
-  };
-
-  const prevSlide = () => {
-    setActive((prev) => (prev - 1 + slides.length) % slides.length);
-  };
-
   useEffect(() => {
     if (paused) return;
 
-    // Respect reduced-motion preferences.
     const mediaQuery = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     );
@@ -140,26 +131,6 @@ export default function HeroSection({ onShop }) {
             </button>
           </div>
         </div>
-
-        {/* PREVIOUS BUTTON */}
-        <button
-          type="button"
-          onClick={prevSlide}
-          aria-label="Previous campaign"
-          className="absolute left-3 top-1/2 z-30 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-xl text-gray-900 shadow transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:left-5 sm:h-11 sm:w-11 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-        >
-          ‹
-        </button>
-
-        {/* NEXT BUTTON */}
-        <button
-          type="button"
-          onClick={nextSlide}
-          aria-label="Next campaign"
-          className="absolute right-3 top-1/2 z-30 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-xl text-gray-900 shadow transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:right-5 sm:h-11 sm:w-11 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-        >
-          ›
-        </button>
 
         {/* SLIDER INDICATORS */}
         <div className="absolute bottom-5 left-6 z-30 flex items-center gap-2 sm:left-12 lg:left-20">

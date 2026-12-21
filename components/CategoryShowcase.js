@@ -13,14 +13,14 @@ export default function CategoryShowcase({ onSelect }) {
   const totalCards = cards.length;
   const visibleCount = Math.min(4, totalCards);
 
-  // Keep the active index valid if category data changes.
+  // Keep active index valid.
   useEffect(() => {
     setActiveIndex((current) =>
       totalCards > 0 ? current % totalCards : 0
     );
   }, [totalCards]);
 
-  // Automatic carousel rotation.
+  // Automatic carousel rotation every 2 seconds.
   useEffect(() => {
     if (paused || totalCards <= 4) return;
 
@@ -32,7 +32,7 @@ export default function CategoryShowcase({ onSelect }) {
 
     const interval = setInterval(() => {
       setActiveIndex((current) => (current + 1) % totalCards);
-    }, 3500);
+    }, 2000);
 
     return () => clearInterval(interval);
   }, [paused, totalCards]);
@@ -56,16 +56,8 @@ export default function CategoryShowcase({ onSelect }) {
 
   return (
     <section
-      className="mx-auto max-w-[1600px] overflow-hidden px-4 py-10 sm:py-12 lg:px-8"
+      className="mx-auto max-w-[1600px] px-4 py-10 sm:py-12 lg:px-8"
       aria-label="Shop fashion by category"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          setPaused(false);
-        }
-      }}
     >
       {/* SECTION HEADER */}
       <div className="mb-7 flex items-end justify-between gap-4 sm:mb-8">
@@ -127,9 +119,11 @@ export default function CategoryShowcase({ onSelect }) {
             <button
               key={`${card.category || title}-${index}`}
               type="button"
+              onMouseEnter={() => setPaused(true)}
+              onMouseLeave={() => setPaused(false)}
               onClick={() => onSelect?.(card.category || title)}
               aria-label={`Shop ${title}`}
-              className="group relative aspect-[3/4] overflow-hidden rounded-xl bg-gray-200 text-left shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 sm:rounded-2xl"
+              className="group relative z-0 aspect-[3/4] overflow-hidden rounded-xl bg-gray-200 text-left shadow-sm transition-all duration-300 ease-out hover:z-10 hover:scale-[1.03] hover:shadow-xl focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 motion-reduce:transition-none motion-reduce:hover:scale-100 sm:rounded-2xl"
             >
               {/* CATEGORY IMAGE */}
               {image ? (
@@ -137,7 +131,7 @@ export default function CategoryShowcase({ onSelect }) {
                   src={image}
                   alt={title}
                   loading="lazy"
-                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105 motion-reduce:transition-none"
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                   onError={(event) => {
                     event.currentTarget.style.display = "none";
                   }}

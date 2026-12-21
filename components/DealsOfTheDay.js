@@ -22,7 +22,6 @@ function ProductImage({ product, className = "" }) {
         product.g || "from-gray-100 to-gray-300"
       } ${className}`}
     >
-      {/* IMAGE FALLBACK */}
       <div className="absolute inset-0 flex items-center justify-center text-6xl">
         {product.e || "👕"}
       </div>
@@ -32,7 +31,7 @@ function ProductImage({ product, className = "" }) {
           src={product.image}
           alt={product.name || "Fashion product"}
           loading="lazy"
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+          className="absolute inset-0 h-full w-full object-cover"
           onError={(event) => {
             event.currentTarget.style.display = "none";
           }}
@@ -75,21 +74,15 @@ export default function DealsOfTheDay({
     );
   }, [totalDeals]);
 
-  // AUTOMATIC DEAL ROTATION
+  // AUTOMATIC ROTATION EVERY 2 SECONDS
   useEffect(() => {
     if (paused || totalDeals <= 4) return;
-
-    const mediaQuery = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    );
-
-    if (mediaQuery.matches) return;
 
     const interval = setInterval(() => {
       setDealIndex(
         (current) => (current + 1) % totalDeals
       );
-    }, 3500);
+    }, 2000);
 
     return () => clearInterval(interval);
   }, [paused, totalDeals]);
@@ -120,14 +113,6 @@ export default function DealsOfTheDay({
     <section
       className="mx-auto max-w-[1500px] px-4 py-10 lg:px-8"
       aria-label="Deals of the day"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          setPaused(false);
-        }
-      }}
     >
       {/* SECTION HEADER */}
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
@@ -193,7 +178,9 @@ export default function DealsOfTheDay({
           return (
             <article
               key={p.id}
-              className="group overflow-hidden rounded-xl border border-gray-100 bg-white transition duration-300 hover:-translate-y-1 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900"
+              onMouseEnter={() => setPaused(true)}
+              onMouseLeave={() => setPaused(false)}
+              className="group relative z-0 transform-gpu overflow-hidden rounded-xl border border-gray-100 bg-white transition-all duration-300 ease-out hover:z-10 hover:scale-[1.03] hover:shadow-xl focus-within:z-10 dark:border-gray-800 dark:bg-gray-900 motion-reduce:hover:scale-100"
             >
               <div className="relative">
                 {/* PRODUCT IMAGE */}

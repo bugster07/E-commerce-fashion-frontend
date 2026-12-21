@@ -22,9 +22,13 @@ const StarRating = ({
           onClick={() => onChange?.(star)}
           aria-label={`${star} star${star > 1 ? "s" : ""}`}
           className={`${size} ${
-            interactive ? "cursor-pointer hover:scale-110" : "cursor-default"
+            interactive
+              ? "cursor-pointer hover:scale-110"
+              : "cursor-default"
           } transition ${
-            star <= rating ? "text-amber-400" : "text-gray-300 dark:text-gray-600"
+            star <= rating
+              ? "text-amber-400"
+              : "text-gray-300 dark:text-gray-600"
           }`}
         >
           ★
@@ -112,13 +116,9 @@ export default function ProductReviews({ product }) {
     const result = [...reviews];
 
     if (sort === "highest") {
-      result.sort(
-        (a, b) => b.rating - a.rating
-      );
+      result.sort((a, b) => b.rating - a.rating);
     } else if (sort === "lowest") {
-      result.sort(
-        (a, b) => a.rating - b.rating
-      );
+      result.sort((a, b) => a.rating - b.rating);
     } else {
       result.sort(
         (a, b) =>
@@ -185,10 +185,11 @@ export default function ProductReviews({ product }) {
   };
 
   return (
-    <section className="mt-16 border-t border-gray-200 pt-10 dark:border-gray-700">
+    // FIXED: Removed mt-16 and pt-10 from the outer section.
+    <section className="mt-0 border-t border-gray-200 pt-4 dark:border-gray-700">
 
       {/* SECTION HEADER */}
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-[#282C3F] dark:text-white">
             Customer Reviews
@@ -265,7 +266,7 @@ export default function ProductReviews({ product }) {
       </div>
 
       {/* WRITE REVIEW */}
-      <div className="mt-10 rounded-xl border border-gray-200 p-6 dark:border-gray-700">
+      <div className="mt-6 rounded-xl border border-gray-200 p-6 dark:border-gray-700">
         <h3 className="text-lg font-bold text-[#282C3F] dark:text-white">
           Write a Review
         </h3>
@@ -274,7 +275,7 @@ export default function ProductReviews({ product }) {
           How was your experience with {product.name}?
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6">
+        <form onSubmit={handleSubmit} className="mt-5">
 
           {/* STAR SELECTOR */}
           <div className="mb-6">
@@ -296,12 +297,12 @@ export default function ProductReviews({ product }) {
               {rating === 5
                 ? "Excellent"
                 : rating === 4
-                  ? "Very Good"
-                  : rating === 3
-                    ? "Good"
-                    : rating === 2
-                      ? "Fair"
-                      : "Poor"}
+                ? "Very Good"
+                : rating === 3
+                ? "Good"
+                : rating === 2
+                ? "Fair"
+                : "Poor"}
             </p>
           </div>
 
@@ -380,7 +381,7 @@ export default function ProductReviews({ product }) {
       </div>
 
       {/* REVIEW LIST */}
-      <div className="mt-10">
+      <div className="mt-6">
 
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <h3 className="text-lg font-bold text-[#282C3F] dark:text-white">

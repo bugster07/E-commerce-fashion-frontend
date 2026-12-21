@@ -1,7 +1,6 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 
 const inr = (n) =>
@@ -56,16 +55,6 @@ export default function TrendingNow({
   setSort,
   cat = "All",
 }) {
-  const [showAll, setShowAll] = useState(false);
-
-  useEffect(() => {
-    setShowAll(false);
-  }, [products]);
-
-  const visibleProducts = showAll
-    ? products
-    : products.slice(0, 4);
-
   return (
     <section
       id="products"
@@ -120,7 +109,7 @@ export default function TrendingNow({
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-            {visibleProducts.map((p) => {
+            {products.slice(0, 4).map((p) => {
               const discount = getDiscount(p);
               const isWishlisted = wish.includes(p.id);
 
@@ -219,27 +208,15 @@ export default function TrendingNow({
             })}
           </div>
 
-          {/* VIEW MORE / VIEW LESS */}
+          {/* VIEW MORE */}
           {products.length > 4 && (
             <div className="mt-9 flex justify-center">
-              <button
-                type="button"
-                onClick={() => {
-                  if (showAll) {
-                    setShowAll(false);
-
-                    document.getElementById("products")?.scrollIntoView({
-                      behavior: "smooth",
-                      block: "start",
-                    });
-                  } else {
-                    setShowAll(true);
-                  }
-                }}
+              <Link
+                href="/products"
                 className="rounded-md border border-rose-600 px-8 py-3 text-[10px] font-extrabold tracking-widest text-rose-600 transition hover:bg-rose-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:text-xs"
               >
-                {showAll ? "VIEW LESS ↑" : "VIEW MORE ↓"}
-              </button>
+                VIEW MORE ↓
+              </Link>
             </div>
           )}
         </>
