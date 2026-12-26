@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
-import { PRODUCTS } from "../../../lib/data";
+import { PRODUCTS } from "../lib/data";
 
 const offers = [
   {
