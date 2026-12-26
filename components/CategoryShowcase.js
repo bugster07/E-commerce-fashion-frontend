@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { SITE_CONFIG } from "../lib/siteConfig";
 
 export default function CategoryShowcase({ onSelect }) {
@@ -13,14 +14,12 @@ export default function CategoryShowcase({ onSelect }) {
   const totalCards = cards.length;
   const visibleCount = Math.min(4, totalCards);
 
-  // Keep active index valid.
   useEffect(() => {
     setActiveIndex((current) =>
       totalCards > 0 ? current % totalCards : 0
     );
   }, [totalCards]);
 
-  // Automatic carousel rotation every 2 seconds.
   useEffect(() => {
     if (paused || totalCards <= 4) return;
 
@@ -82,18 +81,18 @@ export default function CategoryShowcase({ onSelect }) {
               type="button"
               onClick={previousSlide}
               aria-label="Previous categories"
-              className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-lg text-gray-800 transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
+              className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-gray-800 transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
             >
-              ←
+              <ChevronLeft size={22} strokeWidth={1.8} />
             </button>
 
             <button
               type="button"
               onClick={nextSlide}
               aria-label="Next categories"
-              className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-lg text-gray-800 transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
+              className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-gray-800 transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
             >
-              →
+              <ChevronRight size={22} strokeWidth={1.8} />
             </button>
           </div>
         )}

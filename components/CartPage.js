@@ -79,6 +79,7 @@ export default function CartPage() {
 
   const [showAddress, setShowAddress] = useState(false);
 
+  // Load saved data
   useEffect(() => {
     try {
       const savedBag = JSON.parse(
@@ -105,6 +106,7 @@ export default function CartPage() {
     }
   }, []);
 
+  // Save bag
   useEffect(() => {
     if (!ready) return;
 
@@ -115,12 +117,14 @@ export default function CartPage() {
     }
   }, [bag, ready]);
 
+  // Save theme
   useEffect(() => {
     if (ready) {
       localStorage.setItem(THEME_KEY, String(isDark));
     }
   }, [isDark, ready]);
 
+  // Cart products
   const cartItems = useMemo(() => {
     return bag
       .map((entry) => {
@@ -157,6 +161,7 @@ export default function CartPage() {
   const delivery = subtotal === 0 || subtotal >= 999 ? 0 : 49;
   const total = Math.max(0, subtotal - discount + delivery);
 
+  // Update quantity
   const updateQuantity = (key, change) => {
     setBag((previous) =>
       previous
@@ -172,12 +177,14 @@ export default function CartPage() {
     );
   };
 
+  // Remove product
   const removeItem = (key) => {
     setBag((previous) =>
       previous.filter((item) => getItemKey(item) !== key)
     );
   };
 
+  // Apply coupon
   const applyCoupon = () => {
     const code = couponInput.trim().toUpperCase();
 
@@ -203,6 +210,7 @@ export default function CartPage() {
     setCouponMessage("Coupon removed.");
   };
 
+  // Address form
   const handleAddressChange = (event) => {
     const { name, value } = event.target;
 
@@ -218,6 +226,7 @@ export default function CartPage() {
     }));
   };
 
+  // Checkout
   const handleCheckout = (event) => {
     event.preventDefault();
 
@@ -306,9 +315,10 @@ export default function CartPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  // Loading
   if (!ready) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-white dark:bg-[#030712]">
+      <main className="flex min-h-screen items-center justify-center bg-white dark:bg-[#1E293B]">
         <p className="text-sm text-gray-500 dark:text-gray-400">
           Loading your bag...
         </p>
@@ -316,9 +326,12 @@ export default function CartPage() {
     );
   }
 
+  const cardClass =
+    "rounded-xl border border-gray-100 bg-white shadow-sm transition-all duration-300 dark:border-gray-800 dark:bg-gray-900";
+
   return (
     <div className={isDark ? "dark" : ""}>
-      <div className="min-h-screen bg-[#F5F5F6] text-[#282C3F] transition-colors dark:bg-[#030712] dark:text-white">
+      <div className="min-h-screen bg-[#F5F5F5] text-[#282C3F] transition-colors duration-300 dark:bg-[#1E293B] dark:text-white">
 
         <Navbar
           cat="All"
@@ -334,6 +347,7 @@ export default function CartPage() {
 
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12">
 
+          {/* Page Heading */}
           <div className="mb-8">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF3F6C]">
               Your shopping bag
@@ -347,8 +361,11 @@ export default function CartPage() {
             </h1>
           </div>
 
+          {/* Empty Cart */}
           {cartItems.length === 0 ? (
-            <section className="rounded-2xl bg-white p-8 text-center shadow-sm dark:bg-[#111827] sm:p-14">
+            <section
+              className={`${cardClass} rounded-2xl p-8 text-center sm:p-14`}
+            >
               <div className="mb-5 text-6xl">🛍️</div>
 
               <h2 className="text-xl font-bold">
@@ -369,13 +386,15 @@ export default function CartPage() {
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px] lg:gap-8">
 
+              {/* Cart Products */}
               <section className="space-y-4">
 
                 {cartItems.map((item) => (
                   <article
                     key={item.key}
-                    className="flex gap-4 rounded-xl border border-transparent bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-[#111827] sm:p-5"
+                    className="group relative z-0 flex gap-4 transform-gpu overflow-hidden rounded-xl border border-gray-100 bg-white p-4 transition-all duration-300 ease-out hover:z-10 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900 sm:p-5"
                   >
+                    {/* Product Image */}
                     <Link
                       href={`/product/${item.id}`}
                       className="flex h-32 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg sm:h-40 sm:w-32"
@@ -385,7 +404,7 @@ export default function CartPage() {
                         <img
                           src={item.image}
                           alt={item.name}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (
                         <span className="text-5xl">
@@ -396,15 +415,16 @@ export default function CartPage() {
 
                     <div className="min-w-0 flex-1">
 
+                      {/* Product Details */}
                       <div className="flex justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-xs text-gray-500 dark:text-gray-400">
+                          <p className="text-sm text-gray-500 dark:text-gray-400">
                             {item.brand}
                           </p>
 
                           <Link
                             href={`/product/${item.id}`}
-                            className="line-clamp-2 text-sm font-semibold hover:text-[#FF3F6C] sm:text-base"
+                            className="line-clamp-2 text-sm font-semibold text-[#282C3F] transition hover:text-rose-600 dark:text-white sm:text-base"
                           >
                             {item.name}
                           </Link>
@@ -414,14 +434,15 @@ export default function CartPage() {
                           type="button"
                           onClick={() => removeItem(item.key)}
                           aria-label={`Remove ${item.name}`}
-                          className="text-xl leading-none text-gray-400 hover:text-red-500"
+                          className="text-xl leading-none text-gray-400 transition hover:text-red-500"
                         >
                           ×
                         </button>
                       </div>
 
+                      {/* Price */}
                       <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <span className="font-bold">
+                        <span className="font-extrabold text-[#282C3F] dark:text-white">
                           {money(item.price)}
                         </span>
 
@@ -441,29 +462,37 @@ export default function CartPage() {
                         )}
                       </div>
 
+                      {/* Color and Size */}
                       {(item.color || item.size) && (
                         <div className="mt-2 flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
                           {item.color && (
                             <span>
-                              Color: <strong>{item.color}</strong>
+                              Color:{" "}
+                              <strong className="text-gray-700 dark:text-gray-200">
+                                {item.color}
+                              </strong>
                             </span>
                           )}
 
                           {item.size && (
                             <span>
-                              Size: <strong>{item.size}</strong>
+                              Size:{" "}
+                              <strong className="text-gray-700 dark:text-gray-200">
+                                {item.size}
+                              </strong>
                             </span>
                           )}
                         </div>
                       )}
 
+                      {/* Quantity and Total */}
                       <div className="mt-4 flex items-center justify-between gap-3">
 
                         <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.key, -1)}
-                            className="h-8 w-9 transition hover:bg-gray-100 dark:hover:bg-[#1F2937]"
+                            className="h-8 w-9 transition hover:bg-gray-100 dark:hover:bg-gray-800"
                             aria-label="Decrease quantity"
                           >
                             −
@@ -476,14 +505,14 @@ export default function CartPage() {
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.key, 1)}
-                            className="h-8 w-9 transition hover:bg-gray-100 dark:hover:bg-[#1F2937]"
+                            className="h-8 w-9 transition hover:bg-gray-100 dark:hover:bg-gray-800"
                             aria-label="Increase quantity"
                           >
                             +
                           </button>
                         </div>
 
-                        <p className="text-sm font-bold">
+                        <p className="text-sm font-extrabold text-[#282C3F] dark:text-white">
                           {money(item.price * item.quantity)}
                         </p>
 
@@ -494,19 +523,19 @@ export default function CartPage() {
 
                 <Link
                   href="/products"
-                  className="inline-flex text-sm font-semibold text-[#FF3F6C] hover:underline"
+                  className="inline-flex text-sm font-semibold text-[#FF3F6C] transition hover:underline"
                 >
                   ← Continue shopping
                 </Link>
 
               </section>
 
+              {/* Right Sidebar */}
               <aside className="space-y-5">
 
                 {/* Coupon */}
-                <section className="rounded-xl border border-transparent bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-[#111827]">
-
-                  <h2 className="text-base font-bold">
+                <section className={`${cardClass} p-5`}>
+                  <h2 className="text-base font-extrabold text-[#282C3F] dark:text-white">
                     Apply Coupon
                   </h2>
 
@@ -517,7 +546,7 @@ export default function CartPage() {
                         setCouponInput(event.target.value)
                       }
                       placeholder="Enter coupon code"
-                      className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-transparent px-3 py-2.5 text-sm outline-none focus:border-[#FF3F6C] dark:border-gray-700 dark:bg-[#0B1220]"
+                      className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-[#282C3F] outline-none transition focus:border-[#FF3F6C] dark:border-gray-700 dark:bg-[#1F2937] dark:text-white dark:placeholder:text-gray-500"
                     />
 
                     <button
@@ -555,13 +584,11 @@ export default function CartPage() {
                     Try STYLA10 for 10% off on orders above ₹999
                     (maximum discount ₹500).
                   </p>
-
                 </section>
 
                 {/* Price Details */}
-                <section className="rounded-xl border border-transparent bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-[#111827]">
-
-                  <h2 className="mb-5 text-base font-bold">
+                <section className={`${cardClass} p-5`}>
+                  <h2 className="mb-5 text-base font-extrabold text-[#282C3F] dark:text-white">
                     Price Details
                   </h2>
 
@@ -571,7 +598,9 @@ export default function CartPage() {
                       <span className="text-gray-500 dark:text-gray-400">
                         Item total
                       </span>
-                      <span>{money(subtotal)}</span>
+                      <span className="font-semibold">
+                        {money(subtotal)}
+                      </span>
                     </div>
 
                     <div className="flex justify-between">
@@ -592,7 +621,7 @@ export default function CartPage() {
                       </span>
                     </div>
 
-                    <div className="flex justify-between border-t border-dashed border-gray-200 pt-4 text-base font-bold dark:border-gray-700">
+                    <div className="flex justify-between border-t border-dashed border-gray-200 pt-4 text-base font-extrabold dark:border-gray-700">
                       <span>Total Amount</span>
                       <span>{money(total)}</span>
                     </div>
@@ -604,14 +633,12 @@ export default function CartPage() {
                       ? "You have unlocked free delivery."
                       : `Add ${money(999 - subtotal)} more to unlock free delivery.`}
                   </p>
-
                 </section>
 
                 {/* Delivery Address */}
-                <section className="rounded-xl border border-transparent bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-[#111827]">
-
+                <section className={`${cardClass} p-5`}>
                   <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-base font-bold">
+                    <h2 className="text-base font-extrabold text-[#282C3F] dark:text-white">
                       Delivery Address
                     </h2>
 
@@ -620,7 +647,7 @@ export default function CartPage() {
                       onClick={() =>
                         setShowAddress((value) => !value)
                       }
-                      className="text-xs font-bold text-[#FF3F6C]"
+                      className="text-xs font-bold text-[#FF3F6C] transition hover:text-rose-600"
                     >
                       {showAddress ? "CLOSE" : "ADD ADDRESS"}
                     </button>
@@ -631,7 +658,6 @@ export default function CartPage() {
                       onSubmit={handleCheckout}
                       className="mt-5 space-y-3"
                     >
-
                       <input
                         required
                         name="name"
@@ -711,11 +737,10 @@ export default function CartPage() {
 
                       <button
                         type="submit"
-                        className="w-full rounded-lg bg-[#FF3F6C] py-3 text-sm font-bold text-white transition hover:bg-[#e8325e]"
+                        className="w-full rounded-lg bg-[#282C3F] py-3 text-sm font-bold text-white transition hover:bg-rose-600 dark:bg-gray-800 dark:hover:bg-rose-600"
                       >
                         CONTINUE TO PLACE ORDER
                       </button>
-
                     </form>
                   )}
 
@@ -724,7 +749,6 @@ export default function CartPage() {
                       Add your delivery details to continue.
                     </p>
                   )}
-
                 </section>
 
                 <p className="text-center text-xs text-gray-400 dark:text-gray-500">
@@ -742,6 +766,7 @@ export default function CartPage() {
 
       </div>
 
+      {/* Address Input Styling */}
       <style jsx global>{`
         .address-input {
           width: 100%;
@@ -749,23 +774,28 @@ export default function CartPage() {
           border-radius: 8px;
           padding: 11px 12px;
           font-size: 13px;
-          background: transparent;
-          color: inherit;
+          background: #ffffff;
+          color: #282c3f;
           outline: none;
+          transition: border-color 0.2s ease;
         }
 
         .address-input:focus {
           border-color: #ff3f6c;
         }
 
+        .address-input::placeholder {
+          color: #9ca3af;
+        }
+
         .dark .address-input {
           border-color: #374151;
-          background: #0B1220;
-          color: #F9FAFB;
+          background: #1f2937;
+          color: #f9fafb;
         }
 
         .dark .address-input::placeholder {
-          color: #6B7280;
+          color: #9ca3af;
         }
       `}</style>
 

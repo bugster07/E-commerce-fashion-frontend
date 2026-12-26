@@ -378,11 +378,13 @@ export default function Store() {
       <BestOfFashion onSelect={handleCategorySelect} />
 
       {/* NEW ARRIVALS */}
-      <NewArrivals
-        wish={wish}
-        onAdd={add}
-        onWish={toggleWish}
-      />
+      <div id="new-arrivals" className="scroll-mt-28">
+        <NewArrivals
+          wish={wish}
+          onAdd={add}
+          onWish={toggleWish}
+        />
+      </div>
 
       {/* TRENDING NOW */}
       <TrendingNow
@@ -407,9 +409,8 @@ export default function Store() {
       <aside
         aria-label="Shopping bag"
         aria-hidden={!open}
-        className={`fixed right-0 top-0 z-[60] flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 dark:bg-gray-900 ${
-          open ? "translate-x-0" : "translate-x-full"
-        }`}
+        className={`fixed right-0 top-0 z-[60] flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 dark:bg-gray-900 ${open ? "translate-x-0" : "translate-x-full"
+          }`}
       >
         {/* DRAWER HEADER */}
         <div className="flex items-center justify-between border-b border-gray-200 p-5 dark:border-gray-800">

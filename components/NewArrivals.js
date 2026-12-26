@@ -3,12 +3,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PRODUCTS } from "../lib/data";
 
 const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 
 export default function NewArrivals({ wish = [], onAdd, onWish }) {
-  // Current data source: last five products in PRODUCTS.
   const newProducts = [...PRODUCTS].slice(-5).reverse();
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -23,7 +23,7 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
     );
   }, [totalProducts]);
 
-  // Automatic carousel rotation every 2 seconds.
+  // AUTOMATIC ROTATION
   useEffect(() => {
     if (paused || totalProducts <= 4) return;
 
@@ -88,18 +88,18 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
               type="button"
               onClick={previousSlide}
               aria-label="Previous products"
-              className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
+              className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
             >
-              ←
+              <ChevronLeft size={22} strokeWidth={1.8} />
             </button>
 
             <button
               type="button"
               onClick={nextSlide}
               aria-label="Next products"
-              className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
+              className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
             >
-              →
+              <ChevronRight size={22} strokeWidth={1.8} />
             </button>
           </div>
         )}
@@ -120,8 +120,9 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
             >
               {/* PRODUCT IMAGE */}
               <div
-                className={`relative h-44 overflow-hidden bg-gradient-to-br sm:h-60 ${p.g || "from-gray-100 to-gray-200"
-                  }`}
+                className={`relative h-44 overflow-hidden bg-gradient-to-br ${
+                  p.g || "from-gray-100 to-gray-200"
+                } sm:h-60`}
               >
                 <Link
                   href={`/product/${p.id}`}
@@ -227,25 +228,29 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
         })}
       </div>
 
-      {/* SLIDE INDICATORS */}
+      {/* CAROUSEL INDICATORS */}
       {totalProducts > 4 && (
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-6 flex items-center justify-center gap-3">
           <button
             type="button"
-            onClick={() => setActiveIndex((prev) => Math.max(0, prev - 1))}
-            className="text-2xl font-bold text-gray-700 transition hover:text-rose-600"
+            onClick={previousSlide}
             aria-label="Previous products"
+            className="grid h-8 w-8 place-items-center text-gray-700 transition hover:text-rose-600 dark:text-gray-300"
           >
-            ‹
+            <ChevronLeft size={22} strokeWidth={1.8} />
           </button>
+
+          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+            {activeIndex + 1} / {totalProducts}
+          </span>
 
           <button
             type="button"
-            onClick={() => setActiveIndex((prev) => Math.min(newProducts.length - 1, prev + 1))}
-            className="text-2xl font-bold text-gray-700 transition hover:text-rose-600"
+            onClick={nextSlide}
             aria-label="Next products"
+            className="grid h-8 w-8 place-items-center text-gray-700 transition hover:text-rose-600 dark:text-gray-300"
           >
-            ›
+            <ChevronRight size={22} strokeWidth={1.8} />
           </button>
         </div>
       )}

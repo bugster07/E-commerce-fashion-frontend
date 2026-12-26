@@ -99,6 +99,7 @@ export default function CouponsAndOffers() {
 
   return (
     <section
+      id="offers"
       className="mx-auto max-w-[1500px] px-4 py-10 transition-colors duration-300 lg:px-8"
       aria-label="Coupons and offers"
     >

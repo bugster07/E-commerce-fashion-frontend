@@ -23,8 +23,9 @@ const getDiscount = (product) => {
 function ProductImage({ product, className = "" }) {
   return (
     <div
-      className={`group relative overflow-hidden bg-gradient-to-br ${product.g || "from-gray-100 to-gray-300"
-        } ${className}`}
+      className={`group relative overflow-hidden bg-gradient-to-br ${
+        product.g || "from-gray-100 to-gray-300"
+      } ${className}`}
     >
       <div className="absolute inset-0 flex items-center justify-center text-6xl">
         {product.e || "👕"}

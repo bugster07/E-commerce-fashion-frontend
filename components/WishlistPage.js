@@ -17,6 +17,7 @@ export default function WishlistPage() {
   const [isDark, setIsDark] = useState(false);
   const [message, setMessage] = useState("");
 
+  // LOAD SAVED DATA AND THEME
   useEffect(() => {
     try {
       const savedWishlist = JSON.parse(
@@ -30,9 +31,7 @@ export default function WishlistPage() {
       const savedTheme = localStorage.getItem("styla_dark");
 
       setWishlist(
-        Array.isArray(savedWishlist)
-          ? savedWishlist
-          : []
+        Array.isArray(savedWishlist) ? savedWishlist : []
       );
 
       setBag(
@@ -43,7 +42,7 @@ export default function WishlistPage() {
           : {}
       );
 
-      setIsDark(savedTheme === "true");
+      setIsDark(savedTheme === "true" || savedTheme === "1");
     } catch (error) {
       console.error("Unable to load wishlist:", error);
     } finally {
@@ -51,6 +50,12 @@ export default function WishlistPage() {
     }
   }, []);
 
+  // APPLY GLOBAL THEME
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+  }, [isDark]);
+
+  // SAVED PRODUCTS
   const savedProducts = useMemo(
     () =>
       PRODUCTS.filter((product) =>
@@ -59,17 +64,19 @@ export default function WishlistPage() {
     [wishlist]
   );
 
+  // BAG COUNT
   const bagCount = Object.values(bag).reduce(
     (total, quantity) => total + Number(quantity || 0),
     0
   );
 
+  // TOAST MESSAGE
   const showMessage = (text) => {
     setMessage(text);
     window.setTimeout(() => setMessage(""), 2200);
   };
 
-  // REMOVE ONE PRODUCT
+  // REMOVE PRODUCT
   const removeFromWishlist = (id) => {
     const updated = wishlist.filter((item) => item !== id);
 
@@ -79,14 +86,14 @@ export default function WishlistPage() {
     showMessage("Product removed from wishlist");
   };
 
-  // REMOVE ALL PRODUCTS
+  // CLEAR WISHLIST
   const clearWishlist = () => {
     setWishlist([]);
     localStorage.setItem("styla_wish", JSON.stringify([]));
     showMessage("Wishlist cleared");
   };
 
-  // ADD PRODUCT TO BAG
+  // ADD TO BAG
   const addToBag = (product) => {
     const updatedBag = {
       ...bag,
@@ -99,7 +106,7 @@ export default function WishlistPage() {
     showMessage(`${product.name} added to bag`);
   };
 
-  // DARK MODE
+  // THEME TOGGLE
   const toggleTheme = () => {
     const updatedTheme = !isDark;
 
@@ -107,6 +114,7 @@ export default function WishlistPage() {
     localStorage.setItem("styla_dark", String(updatedTheme));
   };
 
+  // CATEGORY NAVIGATION
   const handleCategorySelect = (category) => {
     router.push(
       category && category !== "All"
@@ -115,10 +123,11 @@ export default function WishlistPage() {
     );
   };
 
+  // LOADING
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-gray-950">
-        <p className="text-sm font-semibold text-gray-500">
+      <main className="flex min-h-screen items-center justify-center bg-[#F5F5F5] dark:bg-[#1E293B]">
+        <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">
           Loading your wishlist...
         </p>
       </main>
@@ -126,9 +135,10 @@ export default function WishlistPage() {
   }
 
   return (
-    <div className={isDark ? "dark" : ""}>
-      <main className="min-h-screen bg-gray-50 text-[#282C3F] transition-colors dark:bg-gray-950 dark:text-white">
+    <div>
+      <main className="min-h-screen bg-[#F5F5F5] text-[#282C3F] transition-colors duration-300 dark:bg-[#1E293B] dark:text-white">
 
+        {/* NAVBAR */}
         <Navbar
           cat="All"
           setCat={handleCategorySelect}
@@ -141,33 +151,33 @@ export default function WishlistPage() {
           isDark={isDark}
         />
 
-        <section className="mx-auto min-h-[65vh] max-w-[1500px] px-4 py-8 sm:px-8 lg:px-12">
+        <section className="mx-auto min-h-[65vh] max-w-[1500px] px-4 pb-8 pt-[100px] sm:px-8 lg:px-12">
 
           {/* HEADER */}
-          <div className="mb-8">
+          <div className="mb-7">
             <Link
               href="/"
-              className="mb-6 inline-block text-sm font-semibold text-gray-500 transition hover:text-[#FF3F6C]"
+              className="mb-6 inline-block text-sm font-semibold text-gray-500 transition hover:text-rose-600 dark:text-gray-400"
             >
               ← Continue Shopping
             </Link>
 
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="mb-2 text-xs font-extrabold tracking-[0.25em] text-[#FF3F6C]">
+                <p className="mb-2 text-[10px] font-extrabold tracking-[0.3em] text-rose-600 sm:text-xs">
                   YOUR PERSONAL COLLECTION
                 </p>
 
-                <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
+                <h1 className="text-2xl font-black tracking-tight text-[#282C3F] dark:text-white sm:text-3xl">
                   My Wishlist
                 </h1>
 
-                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                <p className="mt-2 text-xs text-gray-500 dark:text-gray-400 sm:text-sm">
                   All the styles you've saved, in one place.
                 </p>
               </div>
 
-              <span className="rounded-full bg-rose-50 px-4 py-2 text-sm font-bold text-[#FF3F6C] dark:bg-rose-950">
+              <span className="rounded-full bg-rose-50 px-4 py-2 text-sm font-bold text-rose-600">
                 {savedProducts.length} Items
               </span>
             </div>
@@ -185,12 +195,12 @@ export default function WishlistPage() {
 
           {/* EMPTY STATE */}
           {savedProducts.length === 0 ? (
-            <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white px-5 text-center dark:border-gray-800 dark:bg-gray-900">
-              <div className="mb-5 grid h-20 w-20 place-items-center rounded-full bg-rose-50 text-5xl text-[#FF3F6C] dark:bg-rose-950">
+            <div className="flex min-h-[420px] flex-col items-center justify-center rounded-xl border border-gray-100 bg-white px-5 text-center transition-colors dark:border-gray-800 dark:bg-gray-900">
+              <div className="mb-5 grid h-20 w-20 place-items-center rounded-full bg-rose-50 text-5xl text-rose-600">
                 ♡
               </div>
 
-              <h2 className="text-xl font-black">
+              <h2 className="text-xl font-black text-[#282C3F] dark:text-white">
                 Your wishlist is empty!
               </h2>
 
@@ -201,7 +211,7 @@ export default function WishlistPage() {
 
               <Link
                 href="/"
-                className="mt-7 rounded-xl bg-[#FF3F6C] px-7 py-3.5 text-sm font-extrabold text-white transition hover:bg-[#ed315d]"
+                className="mt-7 rounded-lg bg-[#282C3F] px-7 py-3.5 text-sm font-extrabold text-white transition hover:bg-rose-600"
               >
                 EXPLORE PRODUCTS
               </Link>
@@ -218,14 +228,14 @@ export default function WishlistPage() {
                 <button
                   type="button"
                   onClick={clearWishlist}
-                  className="text-xs font-extrabold tracking-wider text-[#FF3F6C] transition hover:text-[#ed315d]"
+                  className="text-xs font-extrabold tracking-wider text-rose-600 transition hover:text-rose-700"
                 >
                   REMOVE ALL
                 </button>
               </div>
 
               {/* PRODUCT GRID */}
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5">
                 {savedProducts.map((product) => {
                   const discount =
                     product.mrp > product.price
@@ -237,88 +247,93 @@ export default function WishlistPage() {
                   return (
                     <article
                       key={product.id}
-                      className="group overflow-hidden rounded-xl border border-gray-200 bg-white transition hover:-translate-y-1 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900"
+                      className="group relative z-0 transform-gpu overflow-hidden rounded-xl border border-gray-100 bg-white transition-all duration-300 ease-out hover:z-10 hover:scale-[1.03] hover:shadow-xl dark:border-gray-800 dark:bg-gray-900 motion-reduce:hover:scale-100"
                     >
                       {/* PRODUCT IMAGE */}
-                      <Link
-                        href={`/product/${product.id}`}
-                        className={`relative flex aspect-[3/4] items-center justify-center overflow-hidden bg-gradient-to-br ${
-                          product.g || "from-gray-100 to-gray-200"
-                        }`}
-                      >
-                        <span className="text-6xl">
-                          {product.e || "👕"}
-                        </span>
+                      <div className="relative">
+                        <Link
+                          href={`/product/${product.id}`}
+                          aria-label={`View ${product.name} details`}
+                          className={`relative flex h-44 items-center justify-center overflow-hidden bg-gradient-to-br sm:h-60 ${
+                            product.g || "from-gray-100 to-gray-300"
+                          }`}
+                        >
+                          <span className="text-6xl">
+                            {product.e || "👕"}
+                          </span>
 
-                        {product.image && (
-                          <img
-                            src={product.image}
-                            alt={product.name}
-                            loading="lazy"
-                            className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                            onError={(event) => {
-                              event.currentTarget.style.display = "none";
-                            }}
-                          />
-                        )}
+                          {product.image && (
+                            <img
+                              src={product.image}
+                              alt={product.name}
+                              loading="lazy"
+                              className="absolute inset-0 h-full w-full object-cover"
+                              onError={(event) => {
+                                event.currentTarget.style.display = "none";
+                              }}
+                            />
+                          )}
+                        </Link>
 
+                        {/* DISCOUNT */}
                         {discount > 0 && (
-                          <span className="absolute bottom-3 left-3 rounded bg-rose-600 px-2 py-1 text-[10px] font-extrabold text-white">
+                          <span className="pointer-events-none absolute bottom-3 left-3 z-10 rounded bg-rose-600 px-2 py-1 text-[10px] font-extrabold text-white">
                             {discount}% OFF
                           </span>
                         )}
-                      </Link>
 
-                      {/* REMOVE BUTTON */}
-                      <button
-                        type="button"
-                        onClick={() => removeFromWishlist(product.id)}
-                        aria-label={`Remove ${product.name} from wishlist`}
-                        className="absolute"
-                        style={{ display: "none" }}
-                      />
+                        {/* WISHLIST BUTTON */}
+                        <button
+                          type="button"
+                          onClick={() => removeFromWishlist(product.id)}
+                          aria-label={`Remove ${product.name} from wishlist`}
+                          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-base shadow-sm transition hover:scale-110"
+                        >
+                          ❤️
+                        </button>
+                      </div>
 
+                      {/* PRODUCT DETAILS */}
                       <div className="p-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-gray-400">
-                              {product.brand}
-                            </p>
+                        <Link
+                          href={`/product/${product.id}`}
+                          className="block"
+                        >
+                          <h3 className="truncate text-sm font-extrabold text-[#282C3F] transition hover:text-rose-600 dark:text-white">
+                            {product.brand}
+                          </h3>
 
-                            <Link href={`/product/${product.id}`}>
-                              <h3 className="mt-1 truncate text-sm font-bold hover:text-[#FF3F6C]">
-                                {product.name}
-                              </h3>
-                            </Link>
+                          <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
+                            {product.name}
+                          </p>
+
+                          {/* PRICE */}
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-extrabold text-gray-900 dark:text-white">
+                              ₹{Number(product.price).toLocaleString("en-IN")}
+                            </span>
+
+                            {product.mrp > product.price && (
+                              <s className="text-[10px] text-gray-400">
+                                ₹{Number(product.mrp).toLocaleString("en-IN")}
+                              </s>
+                            )}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => removeFromWishlist(product.id)}
-                            aria-label={`Remove ${product.name} from wishlist`}
-                            className="shrink-0 text-lg text-[#FF3F6C] transition hover:scale-110"
-                          >
-                            ♥
-                          </button>
-                        </div>
-
-                        {/* PRICE */}
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-extrabold">
-                            ₹{Number(product.price).toLocaleString("en-IN")}
-                          </span>
-
-                          {product.mrp > product.price && (
-                            <s className="text-xs text-gray-400">
-                              ₹{Number(product.mrp).toLocaleString("en-IN")}
-                            </s>
+                          {discount > 0 && (
+                            <p className="mt-1 text-[10px] font-bold text-rose-600">
+                              You save ₹
+                              {Number(
+                                product.mrp - product.price
+                              ).toLocaleString("en-IN")}
+                            </p>
                           )}
-                        </div>
+                        </Link>
 
                         {/* VIEW PRODUCT */}
                         <Link
                           href={`/product/${product.id}`}
-                          className="mt-3 block text-center text-[10px] font-extrabold tracking-wider text-[#FF3F6C] hover:underline"
+                          className="mt-3 block text-center text-[10px] font-extrabold tracking-wider text-rose-600 hover:underline"
                         >
                           VIEW PRODUCT
                         </Link>
@@ -327,7 +342,7 @@ export default function WishlistPage() {
                         <button
                           type="button"
                           onClick={() => addToBag(product)}
-                          className="mt-3 w-full rounded-lg bg-[#FF3F6C] py-3 text-[10px] font-extrabold tracking-wider text-white transition hover:bg-[#ed315d]"
+                          className="mt-3 w-full rounded-md bg-[#282C3F] py-2.5 text-[10px] font-extrabold tracking-wider text-white transition hover:bg-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 sm:text-xs"
                         >
                           ADD TO BAG
                         </button>
@@ -337,11 +352,12 @@ export default function WishlistPage() {
                 })}
               </div>
 
+              {/* GO TO BAG */}
               <div className="mt-8 flex justify-center">
                 <button
                   type="button"
                   onClick={() => router.push("/cart")}
-                  className="rounded-xl border border-[#FF3F6C] px-7 py-3 text-sm font-extrabold text-[#FF3F6C] transition hover:bg-rose-50 dark:hover:bg-rose-950"
+                  className="rounded-xl border border-rose-600 bg-white px-7 py-3 text-sm font-extrabold text-rose-600 transition hover:bg-rose-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:hover:bg-gray-800"
                 >
                   GO TO SHOPPING BAG ({bagCount})
                 </button>

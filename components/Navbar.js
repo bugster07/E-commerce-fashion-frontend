@@ -1,11 +1,18 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { SITE_CONFIG } from "../lib/siteConfig";
 
 const THEME_KEY = "styla_dark";
 const AUTH_KEY = "styla_logged_in";
+
+// Homepage section navigation
+const SECTION_ROUTES = {
+  "New Arrivals": "new-arrivals",
+  Offers: "offers",
+};
 
 export default function Navbar({
   cat = "All",
@@ -14,11 +21,11 @@ export default function Navbar({
   setQ,
   wishCount = 0,
   bagCount = 0,
-  onBagClick,
   onThemeToggle,
   isDark,
 }) {
   const router = useRouter();
+  const pathname = usePathname();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState(null);
@@ -31,22 +38,42 @@ export default function Navbar({
   const currentDark =
     typeof isDark === "boolean" ? isDark : localDark;
 
-  // Initialize theme
+  // INITIALIZE THEME
   useEffect(() => {
     const savedTheme = localStorage.getItem(THEME_KEY);
+
     const initialDark =
       savedTheme === "true" || savedTheme === "1";
 
     setLocalDark(initialDark);
-    document.documentElement.classList.toggle("dark", initialDark);
+
+    document.documentElement.classList.toggle(
+      "dark",
+      initialDark
+    );
   }, []);
 
-  // Sync theme
+  // SYNC THEME
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", currentDark);
-    localStorage.setItem(THEME_KEY, String(currentDark));
+    document.documentElement.classList.toggle(
+      "dark",
+      currentDark
+    );
+
+    localStorage.setItem(
+      THEME_KEY,
+      String(currentDark)
+    );
   }, [currentDark]);
 
+  // CLOSE MENUS
+  const closeMenus = () => {
+    setActiveMenu(null);
+    setMobileOpen(false);
+    setMobileCategory(null);
+  };
+
+  // THEME TOGGLE
   const toggleTheme = () => {
     if (onThemeToggle) {
       onThemeToggle();
@@ -55,49 +82,132 @@ export default function Navbar({
     }
   };
 
-  const handleCategory = (category) => {
+  // SCROLL TO HOMEPAGE SECTION
+  const scrollToSection = (sectionId) => {
+    const section = document.getElementById(sectionId);
+
+    if (!section) return false;
+
+    const top =
+      section.getBoundingClientRect().top +
+      window.scrollY -
+      72;
+
+    window.scrollTo({
+      top,
+      behavior: "smooth",
+    });
+
+    return true;
+  };
+
+  // NAVBAR CATEGORY / SECTION NAVIGATION
+  const handleNavigation = (item) => {
+    const category = item.category;
+
+    closeMenus();
+
+    // Check whether item is a homepage section
+    const sectionId = SECTION_ROUTES[category];
+
+    if (sectionId) {
+      // Already on homepage: smooth scroll
+      if (pathname === "/") {
+        if (!scrollToSection(sectionId)) {
+          router.push(`/#${sectionId}`);
+        } else {
+          // Update URL hash without reloading
+          window.history.replaceState(
+            null,
+            "",
+            `/#${sectionId}`
+          );
+        }
+      } else {
+        // Other page: navigate to homepage section
+        router.push(`/#${sectionId}`);
+      }
+
+      return;
+    }
+
+    // Actual product categories
     setCat?.(category);
-    setActiveMenu(null);
-    setMobileOpen(false);
-    setMobileCategory(null);
+    setQ?.("");
+
+    const params = new URLSearchParams();
+
+    if (category && category !== "All") {
+      params.set("category", category);
+    }
+
+    router.push(`/products?${params.toString()}`);
   };
 
+  // MEGA MENU SEARCH
   const handleSearch = (term) => {
-    setCat?.("All");
-    setQ?.(term);
-    setActiveMenu(null);
-    setMobileOpen(false);
-    setMobileCategory(null);
+    const searchTerm = String(term || "").trim();
 
-    setTimeout(() => {
-      document.getElementById("products")?.scrollIntoView({
-        behavior: "smooth",
-      });
-    }, 100);
+    if (!searchTerm) return;
+
+    closeMenus();
+
+    setCat?.("All");
+    setQ?.(searchTerm);
+
+    router.push(
+      `/products?search=${encodeURIComponent(searchTerm)}`
+    );
   };
 
+  // LOGO NAVIGATION
   const handleLogo = () => {
+    closeMenus();
+
     setCat?.("All");
     setQ?.("");
-    setActiveMenu(null);
-    setMobileOpen(false);
 
-    router.push("/");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (pathname === "/") {
+      window.history.replaceState(null, "", "/");
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+    } else {
+      router.push("/");
+    }
   };
 
-  const handleWishlistClick = () => {
-    setMobileOpen(false);
-    router.push("/wishlist");
-  };
-
+  // PROFILE NAVIGATION
   const handleProfileClick = () => {
-    setMobileOpen(false);
+    closeMenus();
 
     const isAuthenticated =
       localStorage.getItem(AUTH_KEY) === "true";
 
-    router.push(isAuthenticated ? "/profile" : "/login");
+    router.push(
+      isAuthenticated ? "/profile" : "/login"
+    );
+  };
+
+  // WISHLIST NAVIGATION
+  const handleWishlistClick = () => {
+    closeMenus();
+    router.push("/wishlist");
+  };
+
+  // BAG NAVIGATION
+  const handleBagClick = () => {
+    closeMenus();
+    router.push("/cart");
+  };
+
+  // SEARCH ENTER
+  const handleSearchKeyDown = (e) => {
+    if (e.key === "Enter") {
+      handleSearch(q);
+    }
   };
 
   return (
@@ -117,7 +227,9 @@ export default function Navbar({
             className="shrink-0 text-3xl font-black tracking-tight text-[#FF3F6C]"
           >
             {SITE_CONFIG.brand.name}
-            <span className="text-[#282C3F] dark:text-white">.</span>
+            <span className="text-[#282C3F] dark:text-white">
+              .
+            </span>
           </button>
 
           {/* DESKTOP NAVIGATION */}
@@ -127,8 +239,12 @@ export default function Navbar({
                 megaMenu[item.category]?.length
               );
 
+              const isSection = Boolean(
+                SECTION_ROUTES[item.category]
+              );
+
               const active =
-                cat === item.category ||
+                (!isSection && cat === item.category) ||
                 activeMenu === item.category;
 
               return (
@@ -136,14 +252,15 @@ export default function Navbar({
                   key={item.label}
                   type="button"
                   onMouseEnter={() =>
-                    setActiveMenu(hasMenu ? item.category : null)
+                    setActiveMenu(
+                      hasMenu ? item.category : null
+                    )
                   }
-                  onClick={() => handleCategory(item.category)}
-                  className={`relative flex h-full shrink-0 items-center whitespace-nowrap text-[12px] font-extrabold tracking-wide transition hover:text-[#FF3F6C] ${
-                    active
+                  onClick={() => handleNavigation(item)}
+                  className={`relative flex h-full shrink-0 items-center whitespace-nowrap text-[12px] font-extrabold tracking-wide transition hover:text-[#FF3F6C] ${active
                       ? "text-[#FF3F6C]"
                       : "text-[#282C3F] dark:text-gray-200"
-                  }`}
+                    }`}
                 >
                   {item.label}
 
@@ -163,6 +280,7 @@ export default function Navbar({
 
           {/* DESKTOP SEARCH */}
           <div className="hidden min-w-0 max-w-[360px] flex-1 items-center rounded-md bg-[#F5F5F5] px-3 py-3 transition focus-within:bg-white focus-within:ring-1 focus-within:ring-[#FF3F6C] lg:flex dark:bg-[#0B1220] dark:focus-within:bg-[#0B1220]">
+
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -178,6 +296,7 @@ export default function Navbar({
               type="search"
               value={q}
               onChange={(e) => setQ?.(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
               placeholder="Search for products, brands and more"
               className="w-full bg-transparent text-xs text-[#282C3F] outline-none placeholder:text-gray-500 dark:text-white"
             />
@@ -275,7 +394,7 @@ export default function Navbar({
             {/* BAG */}
             <button
               type="button"
-              onClick={onBagClick}
+              onClick={handleBagClick}
               aria-label="Shopping bag"
               className="relative flex flex-col items-center gap-1 text-[#282C3F] transition hover:text-[#FF3F6C] dark:text-gray-200"
             >
@@ -323,6 +442,7 @@ export default function Navbar({
                 )}
               </svg>
             </button>
+
           </div>
         </div>
 
@@ -333,6 +453,7 @@ export default function Navbar({
             className="absolute left-0 top-full hidden w-full border-t border-[#EAEAEA] bg-white shadow-xl xl:block dark:border-[#1F2937] dark:bg-[#111827]"
           >
             <div className="mx-auto grid max-w-[1250px] grid-cols-4 gap-8 px-10 py-8">
+
               {megaMenu[activeMenu].map((column) => (
                 <div key={column.title}>
                   <h3 className="mb-4 text-xs font-extrabold uppercase tracking-wide text-[#FF3F6C]">
@@ -353,12 +474,17 @@ export default function Navbar({
                   </div>
                 </div>
               ))}
+
             </div>
 
             <div className="border-t border-[#EAEAEA] bg-[#F5F5F5] px-8 py-3 text-center dark:border-[#1F2937] dark:bg-[#0B1220]">
               <button
                 type="button"
-                onClick={() => handleCategory(activeMenu)}
+                onClick={() =>
+                  handleNavigation({
+                    category: activeMenu,
+                  })
+                }
                 className="text-xs font-extrabold tracking-wide text-[#FF3F6C] hover:underline"
               >
                 EXPLORE ALL {activeMenu.toUpperCase()} PRODUCTS →
@@ -370,24 +496,29 @@ export default function Navbar({
         {/* MOBILE SEARCH */}
         <div className="px-4 pb-3 lg:hidden">
           <div className="flex items-center rounded-md bg-[#F5F5F5] px-3 py-2.5 dark:bg-[#0B1220]">
+
             <span className="mr-2 text-gray-500">⌕</span>
 
             <input
               type="search"
               value={q}
               onChange={(e) => setQ?.(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
               placeholder="Search products and brands"
               className="w-full bg-transparent text-xs text-[#282C3F] outline-none placeholder:text-gray-500 dark:text-white"
             />
+
           </div>
         </div>
 
         {/* MOBILE NAVIGATION */}
         {mobileOpen && (
           <nav className="border-t border-[#EAEAEA] bg-white px-4 py-3 xl:hidden dark:border-[#1F2937] dark:bg-[#111827]">
+
             {navigation.map((item) => {
               const columns = megaMenu[item.category] || [];
-              const isExpanded = mobileCategory === item.category;
+              const isExpanded =
+                mobileCategory === item.category;
 
               return (
                 <div
@@ -395,14 +526,15 @@ export default function Navbar({
                   className="border-b border-[#EAEAEA] dark:border-[#1F2937]"
                 >
                   <div className="flex items-center justify-between">
+
                     <button
                       type="button"
-                      onClick={() => handleCategory(item.category)}
-                      className={`py-3 text-left text-sm font-bold ${
-                        cat === item.category
+                      onClick={() => handleNavigation(item)}
+                      className={`py-3 text-left text-sm font-bold ${cat === item.category &&
+                          !SECTION_ROUTES[item.category]
                           ? "text-[#FF3F6C]"
                           : "text-[#282C3F] dark:text-gray-200"
-                      }`}
+                        }`}
                     >
                       {item.label}
                     </button>
@@ -422,12 +554,15 @@ export default function Navbar({
                         {isExpanded ? "−" : "+"}
                       </button>
                     )}
+
                   </div>
 
                   {isExpanded && (
                     <div className="grid grid-cols-2 gap-5 pb-5">
+
                       {columns.map((column) => (
                         <div key={column.title}>
+
                           <h3 className="mb-2 text-xs font-bold text-[#FF3F6C]">
                             {column.title}
                           </h3>
@@ -437,22 +572,29 @@ export default function Navbar({
                               <button
                                 key={itemName}
                                 type="button"
-                                onClick={() => handleSearch(itemName)}
+                                onClick={() =>
+                                  handleSearch(itemName)
+                                }
                                 className="text-left text-xs text-gray-600 dark:text-gray-300"
                               >
                                 {itemName}
                               </button>
                             ))}
                           </div>
+
                         </div>
                       ))}
+
                     </div>
                   )}
+
                 </div>
               );
             })}
+
           </nav>
         )}
+
       </header>
     </>
   );

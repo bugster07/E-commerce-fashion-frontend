@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const inr = (n) =>
   "₹" + Number(n || 0).toLocaleString("en-IN");
@@ -67,14 +68,14 @@ export default function DealsOfTheDay({
   const totalDeals = dealProducts.length;
   const visibleCount = Math.min(4, totalDeals);
 
-  // KEEP INDEX VALID WHEN PRODUCTS CHANGE
+  // KEEP INDEX VALID
   useEffect(() => {
     setDealIndex((current) =>
       totalDeals > 0 ? current % totalDeals : 0
     );
   }, [totalDeals]);
 
-  // AUTOMATIC ROTATION EVERY 2 SECONDS
+  // AUTOMATIC ROTATION
   useEffect(() => {
     if (paused || totalDeals <= 4) return;
 
@@ -142,7 +143,7 @@ export default function DealsOfTheDay({
             }}
             className="text-[10px] font-extrabold tracking-wider text-rose-600 transition hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:text-xs"
           >
-            VIEW ALL PRODUCTS →
+            VIEW ALL PRODUCTS 
           </button>
 
           {totalDeals > 4 && (
@@ -151,18 +152,18 @@ export default function DealsOfTheDay({
                 type="button"
                 onClick={previousDeal}
                 aria-label="Previous deals"
-                className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
+                className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-gray-800 transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
               >
-                ←
+                <ChevronLeft size={22} strokeWidth={1.8} />
               </button>
 
               <button
                 type="button"
                 onClick={nextDeal}
                 aria-label="Next deals"
-                className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-lg transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
+                className="grid h-9 w-9 place-items-center rounded-full border border-gray-200 bg-white text-gray-800 transition hover:border-rose-500 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white sm:h-10 sm:w-10"
               >
-                →
+                <ChevronRight size={22} strokeWidth={1.8} />
               </button>
             </div>
           )}
