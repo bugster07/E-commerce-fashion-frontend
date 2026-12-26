@@ -4,12 +4,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import AuthLayout from "../../components/AuthLayout";
+import { apiRequest } from "../../lib/api";
 
 export default function ResetPasswordPage() {
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
@@ -26,10 +27,29 @@ export default function ResetPasswordPage() {
       return;
     }
 
-    setSuccess(true);
-    setMessage(
-      "Your password has been updated in this demo. Actual password changes require backend integration."
-    );
+    const params = new URLSearchParams(window.location.search);
+    const uid = params.get("uid");
+    const token = params.get("token");
+    if (!uid || !token) {
+      setMessage("Open the password reset link sent to your email to continue.");
+      return;
+    }
+
+    try {
+      const result = await apiRequest("accounts/reset-password/", {
+        method: "POST",
+        body: {
+          uid,
+          token,
+          new_password: password,
+          new_password_confirm: confirmPassword,
+        },
+      });
+      setSuccess(true);
+      setMessage(result.message || "Your password has been reset. You can now sign in.");
+    } catch (error) {
+      setMessage(error.message || "Unable to reset your password.");
+    }
   }
 
   return (

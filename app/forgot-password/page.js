@@ -4,12 +4,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import AuthLayout from "../../components/AuthLayout";
+import { apiRequest } from "../../lib/api";
 
 export default function ForgotPasswordPage() {
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
@@ -20,10 +21,16 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    setSubmitted(true);
-    setMessage(
-      "Password reset request submitted. Email delivery will be available after backend integration."
-    );
+    try {
+      const result = await apiRequest("accounts/forgot-password/", {
+        method: "POST",
+        body: { email },
+      });
+      setSubmitted(true);
+      setMessage(result.message || "If an active account exists with that email, a reset link has been sent.");
+    } catch (error) {
+      setMessage(error.message || "Unable to submit your password reset request.");
+    }
   }
 
   return (

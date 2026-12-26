@@ -26,24 +26,27 @@
   --footer-background: #FFFFFF;
 }
 
+
 .dark {
-  --background: #030712;
-  --foreground: #F9FAFB;
+  --background: #1E293B;
+  --foreground: #F8FAFC;
 
-  --surface: #111827;
-  --surface-secondary: #0B1220;
+  --surface: #273449;
+  --surface-secondary: #334155;
 
-  --border: #1F2937;
+  --border: #475569;
 
-  --text-primary: #F9FAFB;
-  --text-secondary: #9CA3AF;
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
 
   --accent: #FF3F6C;
   --accent-hover: #E8325E;
 
-  --navbar-background: #111827;
-  --footer-background: #111827;
+  --navbar-background: #273449;
+  --footer-background: #273449;
 }
+
+
 
 /* ========================================
    GLOBAL STYLES

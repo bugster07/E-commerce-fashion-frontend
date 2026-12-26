@@ -120,9 +120,8 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
             >
               {/* PRODUCT IMAGE */}
               <div
-                className={`relative h-44 overflow-hidden bg-gradient-to-br sm:h-60 ${
-                  p.g || "from-gray-100 to-gray-200"
-                }`}
+                className={`relative h-44 overflow-hidden bg-gradient-to-br sm:h-60 ${p.g || "from-gray-100 to-gray-200"
+                  }`}
               >
                 <Link
                   href={`/product/${p.id}`}
@@ -230,21 +229,24 @@ export default function NewArrivals({ wish = [], onAdd, onWish }) {
 
       {/* SLIDE INDICATORS */}
       {totalProducts > 4 && (
-        <div className="mt-6 flex justify-center gap-2">
-          {newProducts.map((product, index) => (
-            <button
-              key={product.id}
-              type="button"
-              onClick={() => setActiveIndex(index)}
-              aria-label={`Show products starting at ${index + 1}`}
-              aria-current={activeIndex === index ? "true" : undefined}
-              className={`h-2 rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
-                activeIndex === index
-                  ? "w-8 bg-rose-600"
-                  : "w-2 bg-gray-300 dark:bg-gray-700"
-              }`}
-            />
-          ))}
+        <div className="mt-6 flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveIndex((prev) => Math.max(0, prev - 1))}
+            className="text-2xl font-bold text-gray-700 transition hover:text-rose-600"
+            aria-label="Previous products"
+          >
+            ‹
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveIndex((prev) => Math.min(newProducts.length - 1, prev + 1))}
+            className="text-2xl font-bold text-gray-700 transition hover:text-rose-600"
+            aria-label="Next products"
+          >
+            ›
+          </button>
         </div>
       )}
     </section>

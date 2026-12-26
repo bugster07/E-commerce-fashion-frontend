@@ -25,8 +25,8 @@ const slides = [
     button: "SHOP MEN",
     category: "Men",
     image:
-      "https://productimage.zegna.com/is/image/zegna/look-A17SS26-F?hei=1200&wid=1800",
-    position: "center 35%",
+      "https://media.gq.com/photos/5d63fdf5f535760008d2cbf1/16%3A9/w_2560,c_limit/40-hours-in-morocco-gqstyle-fall-01.jpg",
+    position: "center 40%",
   },
   {
     tag: "STEP INTO STYLE",
@@ -57,7 +57,7 @@ export default function HeroSection({ onShop }) {
 
     const timer = setInterval(() => {
       setActive((prev) => (prev + 1) % slides.length);
-    }, 5500);
+    }, 2000);
 
     return () => clearInterval(timer);
   }, [paused]);
@@ -78,9 +78,8 @@ export default function HeroSection({ onShop }) {
           <div
             key={item.category}
             aria-hidden="true"
-            className={`absolute inset-0 z-0 transition-opacity duration-700 motion-reduce:transition-none ${
-              active === index ? "opacity-100" : "opacity-0"
-            }`}
+            className={`absolute inset-0 z-0 transition-opacity duration-700 motion-reduce:transition-none ${active === index ? "opacity-100" : "opacity-0"
+              }`}
             style={{
               backgroundImage: `url("${item.image}")`,
               backgroundSize: "cover",
@@ -141,22 +140,15 @@ export default function HeroSection({ onShop }) {
               onClick={() => setActive(index)}
               aria-label={`Show campaign ${index + 1}`}
               aria-current={active === index ? "true" : undefined}
-              className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-                active === index
+              className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${active === index
                   ? "w-9 bg-white"
                   : "w-4 bg-white/50 hover:bg-white/80"
-              }`}
+                }`}
             />
           ))}
         </div>
 
-        {/* SLIDE COUNTER */}
-        <span
-          className="absolute bottom-5 right-6 z-30 text-[10px] font-semibold tracking-[0.18em] text-white/85 sm:right-12"
-          aria-label={`Campaign ${active + 1} of ${slides.length}`}
-        >
-          0{active + 1} / 0{slides.length}
-        </span>
+       
       </div>
 
       <style jsx>{`

@@ -154,7 +154,7 @@ npm install
 
 ### 3. Configure environment variables
 
-Create a `.env.local` file in the project root if required by your application or backend integration.
+Create a `.env.local` file in the project root if required by your application or backend integration. Environment files are ignored by Git; only a placeholder-only `.env.example` is allowed to be tracked.
 
 Example placeholders only (use the exact variable names expected by your code):
 

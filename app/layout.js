@@ -1,6 +1,7 @@
 
 import "./globals.css";
 import { Manrope } from "next/font/google";
+import GoogleAuthProvider from "../components/GoogleAuthProvider";
 
 const manrope = Manrope({
   subsets: ["latin"],
@@ -16,7 +17,9 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={manrope.className}>
-        {children}
+        <GoogleAuthProvider>
+          {children}
+        </GoogleAuthProvider>
       </body>
     </html>
   );

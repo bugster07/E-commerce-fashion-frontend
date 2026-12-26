@@ -105,13 +105,17 @@ export default function ProductDetails({ product }) {
     ? product.colors
     : [];
 
-  const galleryImages = useMemo(
-    () =>
-      [...new Set(
-        [product?.image, ...(product?.images || [])].filter(Boolean)
-      )],
-    [product]
-  );
+  // PRODUCT IMAGE GALLERY
+  // Main image + extra angles + colour-specific images
+  const galleryImages = useMemo(() => {
+    const images = [
+      product?.image,
+      ...(Array.isArray(product?.images) ? product.images : []),
+      ...Object.values(product?.colorImages || {}),
+    ];
+
+    return [...new Set(images.filter(Boolean))];
+  }, [product]);
 
   const discount =
     product?.mrp > product?.price && product?.mrp > 0
@@ -527,14 +531,17 @@ export default function ProductDetails({ product }) {
                       key={`${image}-${index}`}
                       type="button"
                       onClick={() => setSelectedImage(image)}
+                      aria-label={`Show product image ${index + 1}`}
+                      aria-pressed={selectedImage === image}
                       className={`h-20 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${selectedImage === image
-                        ? "border-[#FF3F6C]"
-                        : "border-gray-200 dark:border-gray-700"
+                          ? "border-[#FF3F6C]"
+                          : "border-gray-200 dark:border-gray-700"
                         }`}
                     >
                       <img
                         src={image}
                         alt={`${product.name} view ${index + 1}`}
+                        loading="lazy"
                         className="h-full w-full object-cover"
                       />
                     </button>
@@ -556,10 +563,13 @@ export default function ProductDetails({ product }) {
 
                 {selectedImage && (
                   <img
+                    key={selectedImage}
                     src={selectedImage}
                     alt={product.name}
                     className="absolute inset-0 h-full w-full object-cover"
-                    onError={() => setSelectedImage("")}
+                    onError={(event) => {
+                      event.currentTarget.style.display = "none";
+                    }}
                   />
                 )}
 
@@ -624,7 +634,6 @@ export default function ProductDetails({ product }) {
                 Inclusive of all taxes
               </p>
             </div>
-
 
             {/* AVAILABLE COUPONS */}
             <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-[#111827] sm:p-6">
@@ -789,11 +798,19 @@ export default function ProductDetails({ product }) {
                           aria-label={`Select ${colorName}`}
                           onClick={() => {
                             setSelectedColor(colorName);
+
+                            const colorImage =
+                              product?.colorImages?.[colorName];
+
+                            if (colorImage) {
+                              setSelectedImage(colorImage);
+                            }
+
                             setMessage("");
                           }}
                           className={`h-9 w-9 rounded-full border-2 ${selectedColor === colorName
-                            ? "border-[#FF3F6C] ring-2 ring-rose-200"
-                            : "border-gray-300 dark:border-gray-600"
+                              ? "border-[#FF3F6C] ring-2 ring-rose-200"
+                              : "border-gray-300 dark:border-gray-600"
                             }`}
                           style={{
                             backgroundColor: colorValue || colorName,
@@ -830,9 +847,9 @@ export default function ProductDetails({ product }) {
                           setSelectedSize(size);
                           setMessage("");
                         }}
-                        className={`min-w-11 rounded-md border px-4 py-2.5 text-sm font-semibold transition ${selectedSize === size
-                          ? "border-[#FF3F6C] bg-rose-50 text-[#FF3F6C] dark:bg-rose-950/30"
-                          : "border-gray-300 text-gray-700 hover:border-[#FF3F6C] dark:border-gray-700 dark:text-gray-200"
+                        className={`min-w-10 rounded-md border px-3 py-2 text-xs font-semibold transition ${selectedSize === size
+                            ? "border-[#FF3F6C] bg-[#FF3F6C] text-white"
+                            : "border-gray-300 text-[#282C3F] hover:border-[#FF3F6C] dark:border-gray-700 dark:text-white"
                           }`}
                       >
                         {size}
@@ -843,12 +860,12 @@ export default function ProductDetails({ product }) {
               )}
 
               {/* QUANTITY */}
-              <div className="mt-6">
-                <h3 className="mb-3 text-sm font-bold text-[#282C3F] dark:text-white">
+              <div className="mt-6 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#282C3F] dark:text-white">
                   Quantity
                 </h3>
 
-                <div className="inline-flex items-center gap-5 rounded-md border border-gray-300 px-4 py-2 dark:border-gray-700">
+                <div className="flex items-center gap-4 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
                   <button
                     type="button"
                     disabled={quantity <= 1}
@@ -915,16 +932,14 @@ export default function ProductDetails({ product }) {
                 <p
                   role="status"
                   className={`mt-3 text-xs font-medium ${message.includes("successfully")
-                    ? "text-green-600"
-                    : "text-rose-600"
+                      ? "text-green-600"
+                      : "text-rose-600"
                     }`}
                 >
                   {message}
                 </p>
               )}
-            </div>
-
-            {/* DELIVERY CARD */}
+            </div>            {/* DELIVERY CARD */}
             <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-[#111827] sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-base font-bold text-[#282C3F] dark:text-white">
@@ -969,8 +984,8 @@ export default function ProductDetails({ product }) {
                   type="button"
                   onClick={() => handleDeliveryChange("normal")}
                   className={`flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left transition ${deliveryMode === "normal"
-                    ? "border-[#FF3F6C] bg-rose-50 dark:bg-rose-950/20"
-                    : "border-gray-200 dark:border-gray-700"
+                      ? "border-[#FF3F6C] bg-rose-50 dark:bg-rose-950/20"
+                      : "border-gray-200 dark:border-gray-700"
                     }`}
                 >
                   <div>
@@ -986,8 +1001,8 @@ export default function ProductDetails({ product }) {
 
                   <span
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${deliveryMode === "normal"
-                      ? "border-[#FF3F6C] bg-[#FF3F6C] text-white"
-                      : "border-gray-400"
+                        ? "border-[#FF3F6C] bg-[#FF3F6C] text-white"
+                        : "border-gray-400"
                       }`}
                   >
                     {deliveryMode === "normal" && "✓"}
@@ -999,8 +1014,8 @@ export default function ProductDetails({ product }) {
                   type="button"
                   onClick={() => handleDeliveryChange("express")}
                   className={`flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left transition ${deliveryMode === "express"
-                    ? "border-[#FF3F6C] bg-rose-50 dark:bg-rose-950/20"
-                    : "border-gray-200 dark:border-gray-700"
+                      ? "border-[#FF3F6C] bg-rose-50 dark:bg-rose-950/20"
+                      : "border-gray-200 dark:border-gray-700"
                     }`}
                 >
                   <div>
@@ -1016,8 +1031,8 @@ export default function ProductDetails({ product }) {
 
                   <span
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${deliveryMode === "express"
-                      ? "border-[#FF3F6C] bg-[#FF3F6C] text-white"
-                      : "border-gray-400"
+                        ? "border-[#FF3F6C] bg-[#FF3F6C] text-white"
+                        : "border-gray-400"
                       }`}
                   >
                     {deliveryMode === "express" && "✓"}

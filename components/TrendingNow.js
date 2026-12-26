@@ -23,9 +23,8 @@ const getDiscount = (product) => {
 function ProductImage({ product, className = "" }) {
   return (
     <div
-      className={`group relative overflow-hidden bg-gradient-to-br ${
-        product.g || "from-gray-100 to-gray-300"
-      } ${className}`}
+      className={`group relative overflow-hidden bg-gradient-to-br ${product.g || "from-gray-100 to-gray-300"
+        } ${className}`}
     >
       <div className="absolute inset-0 flex items-center justify-center text-6xl">
         {product.e || "👕"}
@@ -213,9 +212,12 @@ export default function TrendingNow({
             <div className="mt-9 flex justify-center">
               <Link
                 href="/products"
-                className="rounded-md border border-rose-600 px-8 py-3 text-[10px] font-extrabold tracking-widest text-rose-600 transition hover:bg-rose-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:text-xs"
+                className="group flex items-center gap-3 rounded-md border border-rose-600 px-8 py-3 text-[10px] font-extrabold tracking-widest text-rose-600 transition hover:bg-rose-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:text-xs"
               >
-                VIEW MORE ↓
+                VIEW MORE
+                <span className="text-xl font-black transition-transform duration-300 group-hover:translate-x-1">
+                  →
+                </span>
               </Link>
             </div>
           )}
