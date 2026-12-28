@@ -1,310 +1,302 @@
 
 "use client";
-
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   Search,
-  ShoppingBag,
-  CheckCircle2,
-  Clock,
-  XCircle,
-  Truck,
-  Eye,
-  Filter,
   Download,
-  MoreHorizontal,
+  CalendarDays,
+  ShoppingBag,
+  Clock3,
+  Truck,
+  CheckCircle2,
+  XCircle,
+  Eye,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
   IndianRupee,
 } from "lucide-react";
 
 const initialOrders = [
   {
-    id: "STY-1024",
+    id: "STY-1048",
     customer: "Aarav Sharma",
     email: "aarav@gmail.com",
-    vendor: "Urban Threads",
-    date: "Dec 24, 2026",
-    amount: 1899,
+    date: "27 Dec 2026",
+    amount: 1499,
+    items: 2,
     payment: "Paid",
     status: "Delivered",
   },
   {
-    id: "STY-1023",
-    customer: "Ananya Singh",
-    email: "ananya@gmail.com",
-    vendor: "Style Avenue",
-    date: "Dec 23, 2026",
-    amount: 899,
+    id: "STY-1047",
+    customer: "Priya Verma",
+    email: "priya@gmail.com",
+    date: "26 Dec 2026",
+    amount: 2899,
+    items: 1,
     payment: "Paid",
     status: "Processing",
   },
   {
-    id: "STY-1022",
-    customer: "Rohan Verma",
+    id: "STY-1046",
+    customer: "Rohan Singh",
     email: "rohan@gmail.com",
-    vendor: "Tech Zone",
-    date: "Dec 22, 2026",
-    amount: 2499,
+    date: "26 Dec 2026",
+    amount: 1999,
+    items: 3,
     payment: "Paid",
     status: "Shipped",
   },
   {
-    id: "STY-1021",
-    customer: "Isha Gupta",
-    email: "isha@gmail.com",
-    vendor: "Fashion Hub",
-    date: "Dec 21, 2026",
+    id: "STY-1045",
+    customer: "Ananya Gupta",
+    email: "ananya@gmail.com",
+    date: "25 Dec 2026",
+    amount: 3499,
+    items: 2,
+    payment: "Pending",
+    status: "Pending",
+  },
+  {
+    id: "STY-1044",
+    customer: "Kabir Mehta",
+    email: "kabir@gmail.com",
+    date: "25 Dec 2026",
     amount: 1299,
-    payment: "Refunded",
+    items: 1,
+    payment: "Paid",
+    status: "Delivered",
+  },
+  {
+    id: "STY-1043",
+    customer: "Meera Joshi",
+    email: "meera@gmail.com",
+    date: "24 Dec 2026",
+    amount: 4599,
+    items: 4,
+    payment: "Paid",
     status: "Cancelled",
   },
   {
-    id: "STY-1020",
-    customer: "Kabir Mehta",
-    email: "kabir@gmail.com",
-    vendor: "Home Essentials",
-    date: "Dec 20, 2026",
-    amount: 1599,
-    payment: "Pending",
+    id: "STY-1042",
+    customer: "Ishaan Kapoor",
+    email: "ishaan@gmail.com",
+    date: "24 Dec 2026",
+    amount: 2199,
+    items: 2,
+    payment: "Paid",
     status: "Processing",
   },
   {
-    id: "STY-1019",
-    customer: "Meera Kapoor",
-    email: "meera@gmail.com",
-    vendor: "Urban Threads",
-    date: "Dec 19, 2026",
-    amount: 2999,
-    payment: "Paid",
-    status: "Delivered",
-  },
-  {
-    id: "STY-1018",
-    customer: "Aditya Jain",
-    email: "aditya@gmail.com",
-    vendor: "Tech Zone",
-    date: "Dec 18, 2026",
-    amount: 3499,
-    payment: "Paid",
-    status: "Shipped",
+    id: "STY-1041",
+    customer: "Diya Malhotra",
+    email: "diya@gmail.com",
+    date: "23 Dec 2026",
+    amount: 1799,
+    items: 1,
+    payment: "Pending",
+    status: "Pending",
   },
 ];
 
-const orderStatusStyles = {
+const statusStyles = {
   Delivered: "bg-green-50 text-green-700",
-  Processing: "bg-orange-50 text-orange-700",
-  Shipped: "bg-blue-50 text-blue-700",
-  Cancelled: "bg-red-50 text-red-600",
+  Processing: "bg-blue-50 text-blue-700",
+  Shipped: "bg-purple-50 text-purple-700",
+  Pending: "bg-amber-50 text-amber-700",
+  Cancelled: "bg-red-50 text-red-700",
 };
 
 const paymentStyles = {
   Paid: "bg-green-50 text-green-700",
-  Pending: "bg-orange-50 text-orange-700",
-  Refunded: "bg-gray-100 text-gray-600",
+  Pending: "bg-amber-50 text-amber-700",
 };
 
-function StatusBadge({ status, styles }) {
-  return (
-    <span
-      className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-        styles[status] || "bg-gray-100 text-gray-600"
-      }`}
-    >
-      {status}
-    </span>
-  );
-}
-
-function MetricCard({ title, value, icon: Icon, color, subtitle }) {
+function SummaryCard({ title, value, icon: Icon, color }) {
   return (
     <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">{title}</p>
-        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}>
-          <Icon size={20} />
+        <p className="text-sm font-medium text-gray-500">{title}</p>
+        <div className={`rounded-xl p-3 ${color}`}>
+          <Icon size={21} />
         </div>
       </div>
-      <h2 className="mt-4 text-3xl font-bold text-gray-900">{value}</h2>
-      <p className="mt-1 text-xs text-gray-400">{subtitle}</p>
+      <h2 className="mt-4 text-2xl font-bold text-gray-900">{value}</h2>
     </div>
   );
 }
 
 export default function OrdersPage() {
-  const [orders, setOrders] = useState(initialOrders);
-  const [activeTab, setActiveTab] = useState("All Orders");
+  const [orders] = useState(initialOrders);
   const [search, setSearch] = useState("");
+  const [activeFilter, setActiveFilter] = useState("All");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [selectedOrder, setSelectedOrder] = useState(null);
 
-  const counts = {
-    all: orders.length,
-    delivered: orders.filter((o) => o.status === "Delivered").length,
-    processing: orders.filter((o) => o.status === "Processing").length,
-    shipped: orders.filter((o) => o.status === "Shipped").length,
-    cancelled: orders.filter((o) => o.status === "Cancelled").length,
-  };
+  const pageSize = 6;
 
-  const totalRevenue = orders
-    .filter((o) => o.payment === "Paid" && o.status !== "Cancelled")
-    .reduce((sum, order) => sum + order.amount, 0);
+  const filters = [
+    "All",
+    "Pending",
+    "Processing",
+    "Shipped",
+    "Delivered",
+    "Cancelled",
+  ];
 
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      const matchesTab =
-        activeTab === "All Orders" || order.status === activeTab;
-
-      const term = search.toLowerCase();
-
       const matchesSearch =
-        order.id.toLowerCase().includes(term) ||
-        order.customer.toLowerCase().includes(term) ||
-        order.vendor.toLowerCase().includes(term) ||
-        order.email.toLowerCase().includes(term);
+        order.id.toLowerCase().includes(search.toLowerCase()) ||
+        order.customer.toLowerCase().includes(search.toLowerCase()) ||
+        order.email.toLowerCase().includes(search.toLowerCase());
 
-      return matchesTab && matchesSearch;
+      const matchesStatus =
+        activeFilter === "All" || order.status === activeFilter;
+
+      return matchesSearch && matchesStatus;
     });
-  }, [orders, activeTab, search]);
+  }, [orders, search, activeFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+
+  const paginatedOrders = filteredOrders.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
   const stats = [
     {
       title: "Total Orders",
-      value: counts.all,
+      value: orders.length,
       icon: ShoppingBag,
       color: "bg-red-50 text-red-600",
-      subtitle: "All marketplace orders",
     },
     {
-      title: "Delivered",
-      value: counts.delivered,
+      title: "Pending Orders",
+      value: orders.filter((o) => o.status === "Pending").length,
+      icon: Clock3,
+      color: "bg-amber-50 text-amber-600",
+    },
+    {
+      title: "Shipped Orders",
+      value: orders.filter((o) => o.status === "Shipped").length,
+      icon: Truck,
+      color: "bg-purple-50 text-purple-600",
+    },
+    {
+      title: "Delivered Orders",
+      value: orders.filter((o) => o.status === "Delivered").length,
       icon: CheckCircle2,
       color: "bg-green-50 text-green-600",
-      subtitle: "Successfully delivered",
-    },
-    {
-      title: "Processing",
-      value: counts.processing,
-      icon: Clock,
-      color: "bg-orange-50 text-orange-600",
-      subtitle: "Currently being processed",
-    },
-    {
-      title: "Cancelled",
-      value: counts.cancelled,
-      icon: XCircle,
-      color: "bg-red-50 text-red-600",
-      subtitle: "Cancelled orders",
     },
   ];
 
-  const updateOrderStatus = (id, status) => {
-    setOrders((prev) =>
-      prev.map((order) =>
-        order.id === id ? { ...order, status } : order
-      )
-    );
+  const changeFilter = (filter) => {
+    setActiveFilter(filter);
+    setCurrentPage(1);
   };
 
   return (
     <div className="space-y-7">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">
+          <p className="text-sm font-semibold text-red-600">
+            SUPER ADMIN / ORDERS
+          </p>
+          <h1 className="mt-1 text-2xl font-bold text-gray-900 sm:text-3xl">
             Orders Management
           </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Track and manage all marketplace orders.
+          <p className="mt-2 text-sm text-gray-500">
+            Manage, track and monitor all customer orders.
           </p>
         </div>
 
-        <button className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">
+        <button
+          type="button"
+          onClick={() => alert("Connect report export with the backend API.")}
+          className="flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700"
+        >
           <Download size={17} />
           Export Orders
         </button>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Demo Notice */}
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <strong>Preview data:</strong> Orders shown here are sample records.
+        Live orders will be loaded through the orders API.
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (
-          <MetricCard key={stat.title} {...stat} />
+          <SummaryCard key={stat.title} {...stat} />
         ))}
       </div>
 
-      {/* Revenue Summary */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-100 bg-red-50/50 p-5">
-        <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-white p-3 text-red-600 shadow-sm">
-            <IndianRupee size={22} />
-          </div>
-          <div>
-            <p className="text-sm text-gray-500">Collected Order Revenue</p>
-            <h2 className="mt-1 text-2xl font-bold text-gray-900">
-              ₹{totalRevenue.toLocaleString("en-IN")}
-            </h2>
-          </div>
-        </div>
-        <p className="text-xs text-gray-500">
-          Based on paid, non-cancelled demo orders
-        </p>
-      </div>
-
       {/* Orders Table */}
-      <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="border-b border-gray-100 p-6">
-          <h2 className="text-lg font-semibold text-gray-900">
-            All Orders
-          </h2>
-          <p className="mt-1 text-sm text-gray-400">
-            View customer purchases, vendors and payment information.
-          </p>
-
-          {/* Search */}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 focus-within:border-red-300 sm:max-w-sm">
-              <Search size={18} className="text-gray-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search order, customer or vendor..."
-                className="w-full text-sm text-gray-700 outline-none"
-              />
+      <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+        {/* Table Header */}
+        <div className="border-b border-gray-100 p-5">
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">
+                All Orders
+              </h2>
+              <p className="mt-1 text-sm text-gray-500">
+                {filteredOrders.length} orders found
+              </p>
             </div>
 
-            <button className="flex items-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-sm text-gray-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600">
-              <Filter size={17} />
-              Filters
-            </button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative">
+                <Search
+                  size={18}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="Search order or customer..."
+                  className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-100 sm:w-64"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  changeFilter("All");
+                }}
+                className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50"
+              >
+                <SlidersHorizontal size={17} />
+                Reset
+              </button>
+            </div>
           </div>
 
-          {/* Tabs */}
-          <div className="mt-7 flex gap-6 overflow-x-auto border-b border-gray-100">
-            {[
-              "All Orders",
-              "Processing",
-              "Shipped",
-              "Delivered",
-              "Cancelled",
-            ].map((tab) => (
+          {/* Filters */}
+          <div className="mt-5 flex gap-2 overflow-x-auto pb-1">
+            {filters.map((filter) => (
               <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium transition ${
-                  activeTab === tab
-                    ? "border-red-600 text-red-600"
-                    : "border-transparent text-gray-500 hover:text-gray-800"
-                }`}
+                key={filter}
+                type="button"
+                onClick={() => changeFilter(filter)}
+                className={`shrink-0 rounded-lg px-4 py-2 text-sm font-medium transition ${activeFilter === filter
+                    ? "bg-red-600 text-white"
+                    : "bg-gray-50 text-gray-600 hover:bg-red-50 hover:text-red-600"
+                  }`}
               >
-                {tab}
-                <span className="ml-2 text-xs text-gray-400">
-                  {tab === "All Orders"
-                    ? counts.all
-                    : tab === "Processing"
-                      ? counts.processing
-                      : tab === "Shipped"
-                        ? counts.shipped
-                        : tab === "Delivered"
-                          ? counts.delivered
-                          : counts.cancelled}
-                </span>
+                {filter}
               </button>
             ))}
           </div>
@@ -312,31 +304,32 @@ export default function OrdersPage() {
 
         {/* Table */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-left">
-            <thead className="bg-gray-50">
-              <tr className="text-xs text-gray-500">
-                <th className="px-6 py-4 font-medium">Order ID</th>
-                <th className="px-6 py-4 font-medium">Customer</th>
-                <th className="px-6 py-4 font-medium">Vendor</th>
-                <th className="px-6 py-4 font-medium">Date</th>
-                <th className="px-6 py-4 font-medium">Amount</th>
-                <th className="px-6 py-4 font-medium">Payment</th>
-                <th className="px-6 py-4 font-medium">Order Status</th>
-                <th className="px-6 py-4 font-medium">Actions</th>
+          <table className="w-full min-w-[850px] text-left">
+            <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500">
+              <tr>
+                <th className="px-5 py-4 font-semibold">Order ID</th>
+                <th className="px-5 py-4 font-semibold">Customer</th>
+                <th className="px-5 py-4 font-semibold">Date</th>
+                <th className="px-5 py-4 font-semibold">Items</th>
+                <th className="px-5 py-4 font-semibold">Amount</th>
+                <th className="px-5 py-4 font-semibold">Payment</th>
+                <th className="px-5 py-4 font-semibold">Status</th>
+                <th className="px-5 py-4 text-right font-semibold">Action</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-gray-100">
-              {filteredOrders.map((order) => (
-                <tr key={order.id} className="transition hover:bg-gray-50">
-                  <td className="px-6 py-4">
-                    <p className="text-sm font-semibold text-gray-800">
-                      #{order.id}
-                    </p>
+              {paginatedOrders.map((order) => (
+                <tr
+                  key={order.id}
+                  className="transition hover:bg-gray-50"
+                >
+                  <td className="px-5 py-4 text-sm font-bold text-red-600">
+                    #{order.id}
                   </td>
 
-                  <td className="px-6 py-4">
-                    <p className="text-sm font-semibold text-gray-800">
+                  <td className="px-5 py-4">
+                    <p className="text-sm font-semibold text-gray-900">
                       {order.customer}
                     </p>
                     <p className="mt-1 text-xs text-gray-400">
@@ -344,76 +337,59 @@ export default function OrdersPage() {
                     </p>
                   </td>
 
-                  <td className="px-6 py-4 text-sm text-gray-600">
-                    {order.vendor}
-                  </td>
-
-                  <td className="px-6 py-4 text-sm text-gray-500">
+                  <td className="px-5 py-4 text-sm text-gray-600">
                     {order.date}
                   </td>
 
-                  <td className="px-6 py-4 text-sm font-semibold text-gray-800">
+                  <td className="px-5 py-4 text-sm text-gray-600">
+                    {order.items} items
+                  </td>
+
+                  <td className="px-5 py-4 text-sm font-bold text-gray-900">
                     ₹{order.amount.toLocaleString("en-IN")}
                   </td>
 
-                  <td className="px-6 py-4">
-                    <StatusBadge
-                      status={order.payment}
-                      styles={paymentStyles}
-                    />
+                  <td className="px-5 py-4">
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${paymentStyles[order.payment]}`}
+                    >
+                      {order.payment}
+                    </span>
                   </td>
 
-                  <td className="px-6 py-4">
-                    <StatusBadge
-                      status={order.status}
-                      styles={orderStatusStyles}
-                    />
+                  <td className="px-5 py-4">
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyles[order.status]}`}
+                    >
+                      {order.status}
+                    </span>
                   </td>
 
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-1">
-                      <button
-                        title="View order"
-                        className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Eye size={17} />
-                      </button>
-
-                      {order.status !== "Cancelled" &&
-                        order.status !== "Delivered" && (
-                          <select
-                            value={order.status}
-                            onChange={(e) =>
-                              updateOrderStatus(order.id, e.target.value)
-                            }
-                            title="Update order status"
-                            className="max-w-[105px] rounded-lg border border-gray-200 bg-white px-2 py-2 text-xs text-gray-600 outline-none focus:border-red-300"
-                          >
-                            <option value="Processing">Processing</option>
-                            <option value="Shipped">Shipped</option>
-                            <option value="Delivered">Delivered</option>
-                            <option value="Cancelled">Cancelled</option>
-                          </select>
-                        )}
-
-                      <button
-                        title="More options"
-                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
-                      >
-                        <MoreHorizontal size={17} />
-                      </button>
-                    </div>
+                  <td className="px-5 py-4 text-right">
+                    <Link
+                      href={`/admin/orders/${order.id}`}
+                      aria-label={`View order ${order.id}`}
+                      className="inline-flex rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Eye size={18} />
+                    </Link>
                   </td>
                 </tr>
               ))}
 
-              {filteredOrders.length === 0 && (
+              {paginatedOrders.length === 0 && (
                 <tr>
-                  <td
-                    colSpan="8"
-                    className="py-12 text-center text-sm text-gray-400"
-                  >
-                    No orders found.
+                  <td colSpan="8" className="px-5 py-12 text-center">
+                    <ShoppingBag
+                      size={32}
+                      className="mx-auto mb-3 text-gray-300"
+                    />
+                    <p className="font-semibold text-gray-700">
+                      No orders found
+                    </p>
+                    <p className="mt-1 text-sm text-gray-400">
+                      Try changing your search or filter.
+                    </p>
                   </td>
                 </tr>
               )}
@@ -421,14 +397,107 @@ export default function OrdersPage() {
           </table>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4">
-          <p className="text-xs text-gray-400">
-            Showing {filteredOrders.length} of {orders.length} orders
+        {/* Pagination */}
+        <div className="flex flex-col justify-between gap-3 border-t border-gray-100 px-5 py-4 sm:flex-row sm:items-center">
+          <p className="text-sm text-gray-500">
+            Showing{" "}
+            {filteredOrders.length === 0
+              ? 0
+              : (currentPage - 1) * pageSize + 1}{" "}
+            to {Math.min(currentPage * pageSize, filteredOrders.length)} of{" "}
+            {filteredOrders.length} orders
           </p>
-          <p className="text-xs text-gray-400">Demo data</p>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((page) => page - 1)}
+              className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={18} />
+            </button>
+
+            <span className="px-3 text-sm font-semibold text-gray-700">
+              {currentPage} / {totalPages}
+            </span>
+
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => setCurrentPage((page) => page + 1)}
+              className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
+
+      {/* Order Details Modal */}
+      {selectedOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setSelectedOrder(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-red-600">
+                  ORDER DETAILS
+                </p>
+                <h2 className="mt-1 text-xl font-bold text-gray-900">
+                  #{selectedOrder.id}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
+              >
+                <XCircle size={22} />
+              </button>
+            </div>
+
+            <div className="mt-6 space-y-4">
+              {[
+                ["Customer", selectedOrder.customer],
+                ["Email", selectedOrder.email],
+                ["Order Date", selectedOrder.date],
+                ["Items", `${selectedOrder.items} items`],
+                [
+                  "Total Amount",
+                  `₹${selectedOrder.amount.toLocaleString("en-IN")}`,
+                ],
+                ["Payment Status", selectedOrder.payment],
+                ["Order Status", selectedOrder.status],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  className="flex justify-between gap-4 border-b border-gray-100 pb-3"
+                >
+                  <span className="text-sm text-gray-500">{label}</span>
+                  <span className="text-right text-sm font-semibold text-gray-900">
+                    {value}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSelectedOrder(null)}
+              className="mt-6 w-full rounded-xl bg-red-600 py-3 text-sm font-semibold text-white hover:bg-red-700"
+            >
+              Close Details
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

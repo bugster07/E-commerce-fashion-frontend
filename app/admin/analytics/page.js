@@ -1,415 +1,353 @@
 
 "use client";
 
-import { useState } from "react";
 import {
   TrendingUp,
   TrendingDown,
   IndianRupee,
   ShoppingBag,
   Users,
-  Store,
+  MousePointerClick,
   Download,
   CalendarDays,
-  Package,
   ArrowUpRight,
-  ArrowDownRight,
-  BarChart3,
 } from "lucide-react";
 
-const revenueData = {
-  "7 Days": [
-    { label: "Mon", revenue: 12500, orders: 18 },
-    { label: "Tue", revenue: 15800, orders: 24 },
-    { label: "Wed", revenue: 11200, orders: 16 },
-    { label: "Thu", revenue: 18900, orders: 29 },
-    { label: "Fri", revenue: 16500, orders: 25 },
-    { label: "Sat", revenue: 22000, orders: 34 },
-    { label: "Sun", revenue: 19800, orders: 30 },
-  ],
-  "30 Days": [
-    { label: "Week 1", revenue: 85000, orders: 120 },
-    { label: "Week 2", revenue: 105000, orders: 145 },
-    { label: "Week 3", revenue: 92000, orders: 132 },
-    { label: "Week 4", revenue: 125000, orders: 178 },
-  ],
-  "12 Months": [
-    { label: "Jan", revenue: 65000, orders: 95 },
-    { label: "Feb", revenue: 78000, orders: 112 },
-    { label: "Mar", revenue: 92000, orders: 130 },
-    { label: "Apr", revenue: 85000, orders: 118 },
-    { label: "May", revenue: 110000, orders: 152 },
-    { label: "Jun", revenue: 125000, orders: 175 },
-    { label: "Jul", revenue: 118000, orders: 165 },
-    { label: "Aug", revenue: 145000, orders: 190 },
-    { label: "Sep", revenue: 132000, orders: 180 },
-    { label: "Oct", revenue: 160000, orders: 215 },
-    { label: "Nov", revenue: 175000, orders: 230 },
-    { label: "Dec", revenue: 195000, orders: 260 },
-  ],
-};
-
-const topProducts = [
-  { name: "Premium Oversized T-Shirt", category: "Clothing", sales: 425, revenue: 382075 },
-  { name: "Wireless Headphones", category: "Electronics", sales: 310, revenue: 774690 },
-  { name: "Classic Cotton Shirt", category: "Clothing", sales: 285, revenue: 370215 },
-  { name: "Everyday Sneakers", category: "Footwear", sales: 210, revenue: 419790 },
-  { name: "Smart Fitness Watch", category: "Electronics", sales: 175, revenue: 612325 },
+const monthlyRevenue = [
+  { month: "Jan", revenue: 42, orders: 35 },
+  { month: "Feb", revenue: 55, orders: 43 },
+  { month: "Mar", revenue: 48, orders: 39 },
+  { month: "Apr", revenue: 68, orders: 52 },
+  { month: "May", revenue: 58, orders: 48 },
+  { month: "Jun", revenue: 82, orders: 65 },
+  { month: "Jul", revenue: 72, orders: 57 },
+  { month: "Aug", revenue: 90, orders: 72 },
+  { month: "Sep", revenue: 65, orders: 54 },
+  { month: "Oct", revenue: 78, orders: 63 },
+  { month: "Nov", revenue: 95, orders: 78 },
+  { month: "Dec", revenue: 100, orders: 85 },
 ];
 
-const categoryData = [
-  { name: "Clothing", value: 42, color: "bg-red-500" },
-  { name: "Electronics", value: 28, color: "bg-orange-400" },
-  { name: "Footwear", value: 18, color: "bg-pink-400" },
-  { name: "Home & Living", value: 12, color: "bg-gray-400" },
+const categories = [
+  { name: "T-Shirts", sales: 420, percentage: 85, revenue: "₹2,45,000" },
+  { name: "Hoodies", sales: 310, percentage: 68, revenue: "₹1,82,000" },
+  { name: "Jeans", sales: 245, percentage: 52, revenue: "₹1,45,000" },
+  { name: "Jackets", sales: 180, percentage: 38, revenue: "₹98,000" },
+  { name: "Accessories", sales: 120, percentage: 25, revenue: "₹56,000" },
 ];
 
-const vendors = [
-  { name: "Urban Threads", revenue: 485000, orders: 842 },
-  { name: "Tech Zone", revenue: 375000, orders: 625 },
-  { name: "Style Avenue", revenue: 245000, orders: 425 },
-  { name: "Home Essentials", revenue: 185000, orders: 310 },
+const trafficSources = [
+  { name: "Direct Traffic", percentage: 42, color: "bg-red-500" },
+  { name: "Social Media", percentage: 28, color: "bg-blue-500" },
+  { name: "Search Engines", percentage: 20, color: "bg-amber-500" },
+  { name: "Referral", percentage: 10, color: "bg-purple-500" },
 ];
 
-const formatCurrency = (value) =>
-  `₹${value.toLocaleString("en-IN")}`;
+const products = [
+  { name: "Oversized Cotton Tee", category: "T-Shirts", sold: 248, revenue: "₹3,72,000" },
+  { name: "Classic Denim Jacket", category: "Jackets", sold: 186, revenue: "₹5,39,000" },
+  { name: "Relaxed Fit Hoodie", category: "Hoodies", sold: 154, revenue: "₹3,07,000" },
+  { name: "Straight Fit Jeans", category: "Jeans", sold: 132, revenue: "₹2,64,000" },
+];
 
-function MetricCard({ title, value, change, icon: Icon, color, positive = true }) {
-  return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">{title}</p>
-        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}>
-          <Icon size={20} />
-        </div>
-      </div>
-
-      <h2 className="mt-4 text-2xl font-bold text-gray-900">{value}</h2>
-
-      <div className="mt-2 flex items-center gap-1">
-        {positive ? (
-          <ArrowUpRight size={15} className="text-green-600" />
-        ) : (
-          <ArrowDownRight size={15} className="text-red-600" />
-        )}
-        <span className={`text-xs font-semibold ${positive ? "text-green-600" : "text-red-600"}`}>
-          {change}
-        </span>
-        <span className="text-xs text-gray-400">vs previous period</span>
-      </div>
-    </div>
-  );
-}
+const metrics = [
+  {
+    title: "Total Revenue",
+    value: "₹12,48,500",
+    change: "+14.8%",
+    positive: true,
+    icon: IndianRupee,
+  },
+  {
+    title: "Total Orders",
+    value: "2,846",
+    change: "+8.2%",
+    positive: true,
+    icon: ShoppingBag,
+  },
+  {
+    title: "Active Customers",
+    value: "1,842",
+    change: "+12.5%",
+    positive: true,
+    icon: Users,
+  },
+  {
+    title: "Conversion Rate",
+    value: "3.82%",
+    change: "-0.4%",
+    positive: false,
+    icon: MousePointerClick,
+  },
+];
 
 export default function AnalyticsPage() {
-  const [period, setPeriod] = useState("30 Days");
-
-  const currentData = revenueData[period];
-  const maxRevenue = Math.max(...currentData.map((item) => item.revenue));
-
-  const totalRevenue = currentData.reduce(
-    (sum, item) => sum + item.revenue,
-    0
-  );
-
-  const totalOrders = currentData.reduce(
-    (sum, item) => sum + item.orders,
-    0
-  );
-
   return (
     <div className="space-y-7">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            Analytics Dashboard
+          <p className="text-sm font-semibold text-red-600">
+            SUPER ADMIN / ANALYTICS
+          </p>
+          <h1 className="mt-1 text-2xl font-bold text-gray-900 sm:text-3xl">
+            Analytics
           </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Track marketplace growth, revenue and business performance.
+          <p className="mt-2 text-sm text-gray-500">
+            Track your platform performance and business growth.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2.5">
-            <CalendarDays size={17} className="text-gray-400" />
-            <select
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="bg-transparent text-sm text-gray-600 outline-none"
-            >
-              <option>7 Days</option>
-              <option>30 Days</option>
-              <option>12 Months</option>
-            </select>
-          </div>
-
-          <button className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700">
+          <button className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
+            <CalendarDays size={17} />
+            This Year
+          </button>
+          <button className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700">
             <Download size={17} />
-            Export Report
+            Export
           </button>
         </div>
       </div>
 
-      {/* Metrics */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
-          title="Total Revenue"
-          value={formatCurrency(1248500)}
-          change="+12.8%"
-          icon={IndianRupee}
-          color="bg-red-50 text-red-600"
-        />
-        <MetricCard
-          title="Total Orders"
-          value="2,450"
-          change="+8.4%"
-          icon={ShoppingBag}
-          color="bg-orange-50 text-orange-600"
-        />
-        <MetricCard
-          title="Total Customers"
-          value="8,420"
-          change="+15.2%"
-          icon={Users}
-          color="bg-green-50 text-green-600"
-        />
-        <MetricCard
-          title="Active Vendors"
-          value="128"
-          change="+6.5%"
-          icon={Store}
-          color="bg-purple-50 text-purple-600"
-        />
+      {/* Demo Notice */}
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <strong>Demo analytics:</strong> All figures and charts on this page
+        are sample values, not live platform data.
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {metrics.map((metric) => {
+          const Icon = metric.icon;
+
+          return (
+            <div
+              key={metric.title}
+              className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-gray-500">
+                  {metric.title}
+                </p>
+                <div className="rounded-xl bg-red-50 p-3 text-red-600">
+                  <Icon size={21} />
+                </div>
+              </div>
+
+              <h2 className="mt-4 text-2xl font-bold text-gray-900">
+                {metric.value}
+              </h2>
+
+              <div
+                className={`mt-3 flex items-center gap-1 text-xs font-semibold ${
+                  metric.positive ? "text-green-600" : "text-red-600"
+                }`}
+              >
+                {metric.positive ? (
+                  <TrendingUp size={15} />
+                ) : (
+                  <TrendingDown size={15} />
+                )}
+                {metric.change}
+                <span className="ml-1 font-normal text-gray-400">
+                  vs previous period
+                </span>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Revenue Chart */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">
-              Revenue Overview
+            <h2 className="text-lg font-bold text-gray-900">
+              Revenue Performance
             </h2>
-            <p className="mt-1 text-sm text-gray-400">
-              Marketplace revenue performance
+            <p className="mt-1 text-sm text-gray-500">
+              Monthly revenue and order performance
             </p>
           </div>
 
-          <div className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-600">
-            {formatCurrency(totalRevenue)}
+          <div className="flex flex-wrap gap-4 text-xs text-gray-500">
+            <span className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+              Revenue
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
+              Orders
+            </span>
           </div>
         </div>
 
-        <div className="mt-8 flex h-64 items-end gap-2 sm:gap-4">
-          {currentData.map((item) => {
-            const height = (item.revenue / maxRevenue) * 100;
-
-            return (
+        <div className="mt-8 flex h-64 items-end gap-2 border-b border-gray-100 pb-2 sm:gap-4">
+          {monthlyRevenue.map((item) => (
+            <div
+              key={item.month}
+              className="flex h-full min-w-0 flex-1 items-end justify-center gap-1"
+            >
               <div
-                key={item.label}
-                className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
-              >
-                <div className="relative flex h-full w-full items-end justify-center">
-                  <div
-                    title={`${item.label}: ${formatCurrency(item.revenue)}`}
-                    style={{ height: `${height}%` }}
-                    className="w-full max-w-12 rounded-t-lg bg-red-500 transition-all duration-300 hover:bg-red-700"
-                  />
-                  <div className="pointer-events-none absolute -top-7 hidden rounded bg-gray-900 px-2 py-1 text-xs text-white group-hover:block">
-                    {formatCurrency(item.revenue)}
-                  </div>
-                </div>
-
-                <span className="text-xs text-gray-500">{item.label}</span>
-              </div>
-            );
-          })}
+                title={`Revenue: ${item.revenue}%`}
+                className="w-1/2 rounded-t-md bg-red-500 transition-all hover:bg-red-600"
+                style={{ height: `${item.revenue}%` }}
+              />
+              <div
+                title={`Orders: ${item.orders}%`}
+                className="w-1/2 rounded-t-md bg-gray-300 transition-all hover:bg-gray-400"
+                style={{ height: `${item.orders}%` }}
+              />
+            </div>
+          ))}
         </div>
 
-        <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4">
-          <p className="text-xs text-gray-400">
-            {totalOrders.toLocaleString("en-IN")} orders in selected sample period
-          </p>
-          <div className="flex items-center gap-2 text-xs text-gray-500">
-            <span className="h-2.5 w-2.5 rounded-sm bg-red-500" />
-            Revenue
-          </div>
+        <div className="mt-3 flex justify-between gap-1">
+          {monthlyRevenue.map((item) => (
+            <span
+              key={item.month}
+              className="flex-1 text-center text-[10px] text-gray-400 sm:text-xs"
+            >
+              {item.month}
+            </span>
+          ))}
         </div>
-      </div>
+      </section>
 
-      {/* Category and Order Analytics */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Category */}
-        <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-gray-900">
+      {/* Category and Traffic */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-bold text-gray-900">
             Sales by Category
           </h2>
-          <p className="mt-1 text-sm text-gray-400">
-            Category-wise sales distribution
+          <p className="mt-1 text-sm text-gray-500">
+            Revenue contribution across categories
           </p>
 
-          <div className="mt-7 space-y-5">
-            {categoryData.map((category) => (
+          <div className="mt-6 space-y-5">
+            {categories.map((category) => (
               <div key={category.name}>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm font-medium text-gray-700">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-gray-700">
                     {category.name}
                   </span>
                   <span className="text-sm font-semibold text-gray-900">
-                    {category.value}%
+                    {category.revenue}
                   </span>
                 </div>
 
                 <div className="h-2.5 overflow-hidden rounded-full bg-gray-100">
                   <div
-                    style={{ width: `${category.value}%` }}
-                    className={`h-full rounded-full ${category.color}`}
+                    className="h-full rounded-full bg-red-500"
+                    style={{ width: `${category.percentage}%` }}
                   />
                 </div>
+
+                <p className="mt-1 text-xs text-gray-400">
+                  {category.sales} items sold
+                </p>
               </div>
             ))}
           </div>
-        </div>
+        </section>
 
-        {/* Orders */}
-        <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-gray-900">
-            Orders Overview
+        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-bold text-gray-900">
+            Traffic Sources
           </h2>
-          <p className="mt-1 text-sm text-gray-400">
-            Order status distribution
+          <p className="mt-1 text-sm text-gray-500">
+            Where your visitors are coming from
           </p>
 
-          <div className="mt-7 space-y-5">
-            {[
-              { label: "Delivered", value: 1450, color: "bg-green-500" },
-              { label: "Processing", value: 520, color: "bg-orange-400" },
-              { label: "Shipped", value: 350, color: "bg-blue-500" },
-              { label: "Cancelled", value: 130, color: "bg-red-500" },
-            ].map((item) => (
-              <div key={item.label}>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm font-medium text-gray-700">
-                    {item.label}
-                  </span>
-                  <span className="text-sm font-semibold text-gray-900">
-                    {item.value.toLocaleString("en-IN")}
-                  </span>
-                </div>
+          <div className="mt-7 flex h-4 overflow-hidden rounded-full">
+            {trafficSources.map((source) => (
+              <div
+                key={source.name}
+                className={source.color}
+                style={{ width: `${source.percentage}%` }}
+                title={`${source.name}: ${source.percentage}%`}
+              />
+            ))}
+          </div>
 
-                <div className="h-2.5 overflow-hidden rounded-full bg-gray-100">
-                  <div
-                    style={{ width: `${(item.value / 2450) * 100}%` }}
-                    className={`h-full rounded-full ${item.color}`}
+          <div className="mt-8 space-y-5">
+            {trafficSources.map((source) => (
+              <div
+                key={source.name}
+                className="flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`h-3 w-3 rounded-full ${source.color}`}
                   />
+                  <span className="text-sm text-gray-600">
+                    {source.name}
+                  </span>
                 </div>
+                <span className="text-sm font-bold text-gray-900">
+                  {source.percentage}%
+                </span>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       </div>
 
       {/* Top Products */}
-      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="border-b border-gray-100 p-6">
-          <h2 className="text-lg font-semibold text-gray-900">
-            Top Selling Products
-          </h2>
-          <p className="mt-1 text-sm text-gray-400">
-            Best performing products across the marketplace
-          </p>
+      <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+        <div className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">
+                Top Performing Products
+              </h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Products generating the highest sales
+              </p>
+            </div>
+
+            <a
+              href="/admin/catalog/products"
+              className="flex items-center gap-1 text-sm font-semibold text-red-600 hover:text-red-700"
+            >
+              View Products <ArrowUpRight size={16} />
+            </a>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[650px] text-left">
-            <thead className="bg-gray-50">
-              <tr className="text-xs text-gray-500">
-                <th className="px-6 py-4 font-medium">Product</th>
-                <th className="px-6 py-4 font-medium">Category</th>
-                <th className="px-6 py-4 font-medium">Units Sold</th>
-                <th className="px-6 py-4 font-medium">Revenue</th>
+          <table className="w-full min-w-[600px] text-left">
+            <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500">
+              <tr>
+                <th className="px-6 py-4 font-semibold">Product</th>
+                <th className="px-6 py-4 font-semibold">Category</th>
+                <th className="px-6 py-4 font-semibold">Units Sold</th>
+                <th className="px-6 py-4 font-semibold">Revenue</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-gray-100">
-              {topProducts.map((product, index) => (
+              {products.map((product) => (
                 <tr key={product.name} className="hover:bg-gray-50">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-sm font-bold text-red-600">
-                        {index + 1}
-                      </span>
-                      <span className="text-sm font-semibold text-gray-800">
-                        {product.name}
-                      </span>
-                    </div>
+                  <td className="px-6 py-4 text-sm font-semibold text-gray-900">
+                    {product.name}
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-500">
                     {product.category}
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-700">
-                    {product.sales}
+                    {product.sold}
                   </td>
-                  <td className="px-6 py-4 text-sm font-semibold text-gray-900">
-                    {formatCurrency(product.revenue)}
+                  <td className="px-6 py-4 text-sm font-bold text-gray-900">
+                    {product.revenue}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
-
-      {/* Top Vendors */}
-      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="border-b border-gray-100 p-6">
-          <h2 className="text-lg font-semibold text-gray-900">
-            Top Performing Vendors
-          </h2>
-          <p className="mt-1 text-sm text-gray-400">
-            Vendors ranked by revenue
-          </p>
-        </div>
-
-        <div className="divide-y divide-gray-100">
-          {vendors.map((vendor, index) => (
-            <div
-              key={vendor.name}
-              className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
-            >
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-sm font-bold text-red-600">
-                  {index + 1}
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-gray-800">
-                    {vendor.name}
-                  </p>
-                  <p className="mt-1 text-xs text-gray-400">
-                    {vendor.orders} orders
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-sm font-bold text-gray-900">
-                {formatCurrency(vendor.revenue)}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Notice */}
-      <div className="rounded-xl border border-orange-100 bg-orange-50 p-4">
-        <p className="text-sm font-semibold text-orange-800">
-          Demo Analytics
-        </p>
-        <p className="mt-1 text-xs leading-5 text-orange-700">
-          All figures and charts currently use sample data. The date selector
-          changes the illustrative revenue chart only. Connect backend
-          analytics APIs to display actual marketplace performance.
-        </p>
-      </div>
+      </section>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+
 import "./globals.css";
 import { Manrope } from "next/font/google";
 import GoogleAuthProvider from "../components/GoogleAuthProvider";
