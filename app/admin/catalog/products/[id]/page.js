@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -13,112 +13,426 @@ import {
   Pencil,
   Save,
   X,
-  Trash2,
   Plus,
   CheckCircle2,
   AlertCircle,
+  RefreshCw,
+  Star,
 } from "lucide-react";
+import { apiRequest } from "@/lib/api";
 
-const initialProducts = [
-  {
-    id: "1",
-    name: "Premium Oversized T-Shirt",
-    sku: "STY-TS-001",
-    category: "Men's Clothing",
-    brand: "Styla Originals",
-    price: 1299,
-    comparePrice: 1799,
-    stock: 45,
-    status: "Active",
-    description:
-      "A premium oversized cotton t-shirt designed for everyday comfort and effortless style.",
-    material: "100% Cotton",
-    color: "Black",
-    sizes: ["S", "M", "L", "XL"],
-    image: "",
-    createdAt: "20 Dec 2026",
-  },
-  {
-    id: "2",
-    name: "Classic Denim Jacket",
-    sku: "STY-JK-002",
-    category: "Men's Clothing",
-    brand: "Urban Edge",
-    price: 2499,
-    comparePrice: 2999,
-    stock: 8,
-    status: "Active",
-    description: "A classic denim jacket for everyday styling.",
-    material: "Denim",
-    color: "Blue",
-    sizes: ["M", "L", "XL"],
-    image: "",
-    createdAt: "18 Dec 2026",
-  },
-  {
-    id: "3",
-    name: "Minimal White Sneakers",
-    sku: "STY-SN-003",
-    category: "Footwear",
-    brand: "Styla Originals",
-    price: 1999,
-    comparePrice: 2499,
-    stock: 0,
-    status: "Inactive",
-    description: "Minimal white sneakers with a clean and versatile design.",
-    material: "Synthetic Leather",
-    color: "White",
-    sizes: ["7", "8", "9", "10"],
-    image: "",
-    createdAt: "15 Dec 2026",
-  },
-];
+const PRODUCTS_API = "catalog/products/";
 
 const inputClass =
-  "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-800 outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-100";
+  "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-800 outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-100 disabled:bg-gray-50 disabled:text-gray-500";
 
 const labelClass = "mb-2 block text-sm font-semibold text-gray-700";
+
+const emptyForm = {
+  name: "",
+  sku: "",
+  category: "",
+  brand: "",
+  short_description: "",
+  description: "",
+  mrp: "",
+  selling_price: "",
+  tax_rate: "",
+  is_tax_inclusive: true,
+  is_active: true,
+  is_featured: false,
+};
+
+function getList(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.results)) return data.results;
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.data?.results)) return data.data.results;
+  return [];
+}
+
+function getErrorMessage(error) {
+  const data = error?.data;
+
+  if (typeof data === "string") return data;
+
+  if (data && typeof data === "object") {
+    return Object.entries(data)
+      .map(([key, value]) => {
+        const message = Array.isArray(value)
+          ? value.join(", ")
+          : typeof value === "string"
+            ? value
+            : JSON.stringify(value);
+
+        return `${key}: ${message}`;
+      })
+      .join(" | ");
+  }
+
+  return error?.message || "Something went wrong. Please try again.";
+}
+
+function getImageUrl(image) {
+  if (typeof image === "string") return image;
+  return image?.image || image?.url || image?.image_url || "";
+}
+
+function getPrice(product) {
+  return product?.pricing || {};
+}
+
+function Field({ label, children }) {
+  return (
+    <div>
+      <label className={labelClass}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function StatusBadge({ active }) {
+  return (
+    <span
+      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+        active
+          ? "bg-green-50 text-green-700"
+          : "bg-gray-100 text-gray-600"
+      }`}
+    >
+      {active ? "Active" : "Inactive"}
+    </span>
+  );
+}
 
 export default function ProductDetailsPage() {
   const params = useParams();
   const router = useRouter();
+
   const productId = params?.id;
 
-  const product =
-    initialProducts.find((item) => item.id === String(productId)) ||
-    initialProducts[0];
+  const [product, setProduct] = useState(null);
+  const [variants, setVariants] = useState([]);
 
-  const [formData, setFormData] = useState({ ...product });
+  const [formData, setFormData] = useState(emptyForm);
+  const [variantForm, setVariantForm] = useState({
+    sku: "",
+    attributes: '{\n  "size": "M"\n}',
+    is_active: true,
+  });
+
   const [isEditing, setIsEditing] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showVariantForm, setShowVariantForm] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savingVariant, setSavingVariant] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  const [error, setError] = useState("");
+  const [variantError, setVariantError] = useState("");
+
+  const fetchProduct = useCallback(async () => {
+    if (!productId) return;
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await apiRequest(
+        `${PRODUCTS_API}${productId}/?currency=INR`
+      );
+
+      setProduct(response);
+
+      const pricing = getPrice(response);
+
+      setFormData({
+        name: response.name || "",
+        sku: response.sku || "",
+        category:
+          typeof response.category === "object"
+            ? response.category?.id || ""
+            : response.category || "",
+        brand:
+          typeof response.brand === "object"
+            ? response.brand?.id || ""
+            : response.brand || "",
+        short_description: response.short_description || "",
+        description: response.description || "",
+        mrp: String(pricing.mrp ?? ""),
+        selling_price: String(pricing.selling_price ?? ""),
+        tax_rate: pricing.tax_rate || "",
+        is_tax_inclusive: pricing.is_tax_inclusive ?? true,
+        is_active: Boolean(response.is_active),
+        is_featured: Boolean(response.is_featured),
+      });
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [productId]);
+
+  const fetchVariants = useCallback(async () => {
+    if (!productId) return;
+
+    try {
+      const response = await apiRequest(
+        `${PRODUCTS_API}${productId}/variants/?page_size=100`
+      );
+
+      setVariants(getList(response));
+    } catch (err) {
+      setVariantError(getErrorMessage(err));
+    }
+  }, [productId]);
+
+  useEffect(() => {
+    fetchProduct();
+    fetchVariants();
+  }, [fetchProduct, fetchVariants]);
 
   const updateField = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
+  const images = useMemo(() => {
+    if (!product) return [];
 
-    // Demo only: changes are stored in local component state.
+    const productImages = Array.isArray(product.images)
+      ? product.images
+      : [];
+
+    return productImages.map(getImageUrl).filter(Boolean);
+  }, [product]);
+
+  const primaryImage =
+    getImageUrl(product?.primary_image) ||
+    images[0] ||
+    "";
+
+  const stockLabel = "Managed separately";
+
+  const handleCancel = () => {
+    if (!product) return;
+
+    const pricing = getPrice(product);
+
+    setFormData({
+      name: product.name || "",
+      sku: product.sku || "",
+      category:
+        typeof product.category === "object"
+          ? product.category?.id || ""
+          : product.category || "",
+      brand:
+        typeof product.brand === "object"
+          ? product.brand?.id || ""
+          : product.brand || "",
+      short_description: product.short_description || "",
+      description: product.description || "",
+      mrp: String(pricing.mrp ?? ""),
+      selling_price: String(pricing.selling_price ?? ""),
+      tax_rate: pricing.tax_rate || "",
+      is_tax_inclusive: pricing.is_tax_inclusive ?? true,
+      is_active: Boolean(product.is_active),
+      is_featured: Boolean(product.is_featured),
+    });
+
     setIsEditing(false);
-    alert("Product updated in preview mode!");
+    setError("");
   };
 
-  const handleDelete = () => {
-    // Demo only: no backend deletion is performed.
-    setShowDeleteModal(false);
-    router.push("/admin/catalog/products");
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setError("");
+
+    if (!formData.name.trim() || !formData.sku.trim()) {
+      setError("Product name and SKU are required.");
+      return;
+    }
+
+    const hasPricing =
+      formData.mrp !== "" || formData.selling_price !== "";
+
+    if (hasPricing) {
+      const mrp = Number(formData.mrp);
+      const sellingPrice = Number(formData.selling_price);
+
+      if (
+        !Number.isFinite(mrp) ||
+        !Number.isFinite(sellingPrice) ||
+        mrp < 0 ||
+        sellingPrice < 0
+      ) {
+        setError("Please enter valid pricing values.");
+        return;
+      }
+
+      if (sellingPrice > mrp) {
+        setError("Selling price cannot be greater than MRP.");
+        return;
+      }
+    }
+
+    const payload = {
+      name: formData.name.trim(),
+      sku: formData.sku.trim(),
+      short_description: formData.short_description.trim(),
+      description: formData.description.trim(),
+      category: formData.category,
+      brand: formData.brand || null,
+      is_active: Boolean(formData.is_active),
+      is_featured: Boolean(formData.is_featured),
+    };
+
+    if (hasPricing) {
+      payload.pricing = {
+        currency: "INR",
+        mrp: Number(formData.mrp).toFixed(2),
+        selling_price: Number(formData.selling_price).toFixed(2),
+        tax_rate: formData.tax_rate || null,
+        is_tax_inclusive: Boolean(formData.is_tax_inclusive),
+        is_active: true,
+      };
+    }
+
+    setSaving(true);
+
+    try {
+      await apiRequest(`${PRODUCTS_API}${productId}/`, {
+        method: "PATCH",
+        body: payload,
+      });
+
+      await fetchProduct();
+      setIsEditing(false);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const stockStatus =
-    formData.stock === 0
-      ? "Out of Stock"
-      : formData.stock <= 10
-      ? "Low Stock"
-      : "In Stock";
+  const handleStatusToggle = async () => {
+    if (!product) return;
+
+    const nextStatus = !product.is_active;
+
+    const confirmed = window.confirm(
+      nextStatus
+        ? "Are you sure you want to activate this product?"
+        : "Are you sure you want to deactivate this product?"
+    );
+
+    if (!confirmed) return;
+
+    setUpdatingStatus(true);
+    setError("");
+
+    try {
+      await apiRequest(`${PRODUCTS_API}${productId}/`, {
+        method: "PATCH",
+        body: { is_active: nextStatus },
+      });
+
+      await fetchProduct();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const handleAddVariant = async (e) => {
+    e.preventDefault();
+    setVariantError("");
+
+    if (!variantForm.sku.trim()) {
+      setVariantError("Variant SKU is required.");
+      return;
+    }
+
+    let attributes;
+
+    try {
+      attributes = JSON.parse(variantForm.attributes);
+
+      if (
+        !attributes ||
+        typeof attributes !== "object" ||
+        Array.isArray(attributes)
+      ) {
+        throw new Error("Attributes must be a JSON object.");
+      }
+    } catch {
+      setVariantError(
+        "Enter valid JSON attributes, for example: {\"size\":\"M\",\"color\":\"Black\"}"
+      );
+      return;
+    }
+
+    setSavingVariant(true);
+
+    try {
+      await apiRequest(`${PRODUCTS_API}${productId}/variants/`, {
+        method: "POST",
+        body: {
+          product: productId,
+          sku: variantForm.sku.trim(),
+          attributes,
+          is_active: Boolean(variantForm.is_active),
+          display_order: variants.length,
+        },
+      });
+
+      setVariantForm({
+        sku: "",
+        attributes: '{\n  "size": "M"\n}',
+        is_active: true,
+      });
+
+      setShowVariantForm(false);
+      await fetchVariants();
+    } catch (err) {
+      setVariantError(getErrorMessage(err));
+    } finally {
+      setSavingVariant(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center">
+        <RefreshCw size={30} className="animate-spin text-red-600" />
+        <p className="mt-3 text-sm text-gray-500">
+          Loading product details...
+        </p>
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="rounded-2xl border border-gray-100 bg-white p-8 text-center">
+        <AlertCircle className="mx-auto text-red-500" size={35} />
+        <h2 className="mt-3 text-lg font-bold text-gray-900">
+          Product not found
+        </h2>
+        <p className="mt-2 text-sm text-gray-500">{error}</p>
+        <Link
+          href="/admin/catalog/products"
+          className="mt-5 inline-flex rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white"
+        >
+          Back to Products
+        </Link>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen space-y-6 bg-gray-50 p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6 bg-gray-50 p-4 sm:p-6 lg:p-8">
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
@@ -133,6 +447,7 @@ export default function ProductDetailsPage() {
           <h1 className="text-2xl font-bold text-gray-900">
             Product Details
           </h1>
+
           <p className="mt-1 text-sm text-gray-500">
             View and manage product information.
           </p>
@@ -142,35 +457,45 @@ export default function ProductDetailsPage() {
           {isEditing ? (
             <>
               <button
-                onClick={() => {
-                  setFormData({ ...product });
-                  setIsEditing(false);
-                }}
-                className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
+                type="button"
+                onClick={handleCancel}
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
               >
                 <X size={16} />
                 Cancel
               </button>
 
               <button
-                onClick={handleSave}
-                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+                type="submit"
+                form="product-details-form"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
-                <Save size={16} />
-                Save Changes
+                {saving ? (
+                  <RefreshCw size={16} className="animate-spin" />
+                ) : (
+                  <Save size={16} />
+                )}
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </>
           ) : (
             <>
               <button
-                onClick={() => setShowDeleteModal(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50"
+                type="button"
+                onClick={handleStatusToggle}
+                disabled={updatingStatus}
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
               >
-                <Trash2 size={16} />
-                Delete
+                {updatingStatus && (
+                  <RefreshCw size={16} className="animate-spin" />
+                )}
+                {product.is_active ? "Deactivate" : "Activate"}
               </button>
 
               <button
+                type="button"
                 onClick={() => setIsEditing(true)}
                 className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
               >
@@ -182,33 +507,27 @@ export default function ProductDetailsPage() {
         </div>
       </div>
 
-      {/* Demo Notice */}
-      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-        <AlertCircle size={19} className="mt-0.5 shrink-0 text-amber-600" />
-        <div>
-          <p className="text-sm font-semibold text-amber-800">
-            Preview Mode
-          </p>
-          <p className="mt-1 text-xs text-amber-700">
-            This page currently uses sample data. Changes are not saved to a
-            backend or database.
-          </p>
+      {error && (
+        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertCircle size={19} className="mt-0.5 shrink-0" />
+          <p className="break-words">{error}</p>
         </div>
-      </div>
+      )}
 
       {/* Product Overview */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        {/* Images */}
         <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
           <div className="mb-5 flex items-center justify-between">
-            <h2 className="font-bold text-gray-900">Product Image</h2>
+            <h2 className="font-bold text-gray-900">Product Images</h2>
             <ImageIcon size={19} className="text-gray-400" />
           </div>
 
           <div className="flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-gray-100">
-            {formData.image ? (
+            {primaryImage ? (
               <img
-                src={formData.image}
-                alt={formData.name}
+                src={primaryImage}
+                alt={product.name}
                 className="h-full w-full object-cover"
               />
             ) : (
@@ -219,148 +538,154 @@ export default function ProductDetailsPage() {
             )}
           </div>
 
-          {isEditing && (
-            <div className="mt-4">
-              <label className={labelClass}>Image URL</label>
-              <input
-                value={formData.image}
-                onChange={(e) => updateField("image", e.target.value)}
-                placeholder="Enter image URL"
-                className={inputClass}
-              />
+          {images.length > 1 && (
+            <div className="mt-4 grid grid-cols-4 gap-2">
+              {images.slice(0, 4).map((image, index) => (
+                <img
+                  key={`${image}-${index}`}
+                  src={image}
+                  alt={`${product.name} ${index + 1}`}
+                  className="aspect-square w-full rounded-lg border border-gray-100 object-cover"
+                />
+              ))}
             </div>
           )}
 
-          <div className="mt-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-gray-500">Product Status</span>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                  formData.status === "Active"
-                    ? "bg-green-50 text-green-700"
-                    : "bg-gray-100 text-gray-600"
-                }`}
-              >
-                {formData.status}
-              </span>
-            </div>
+          <div className="mt-5 flex items-center justify-between">
+            <span className="text-sm text-gray-500">Product Status</span>
+            <StatusBadge active={product.is_active} />
+          </div>
 
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-gray-500">Stock Status</span>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                  stockStatus === "In Stock"
-                    ? "bg-green-50 text-green-700"
-                    : stockStatus === "Low Stock"
-                    ? "bg-amber-50 text-amber-700"
-                    : "bg-red-50 text-red-600"
-                }`}
-              >
-                {stockStatus}
-              </span>
-            </div>
+          <div className="mt-4 flex items-center justify-between">
+            <span className="text-sm text-gray-500">Purchasable</span>
+            <span className="text-sm font-semibold text-gray-800">
+              {product.is_purchasable ? "Yes" : "No"}
+            </span>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between">
+            <span className="text-sm text-gray-500">Featured</span>
+            <span className="text-sm font-semibold text-gray-800">
+              {product.is_featured ? "Yes" : "No"}
+            </span>
           </div>
         </div>
 
-        {/* Product Information */}
+        {/* Basic Information */}
         <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm xl:col-span-2">
           <div className="mb-6 flex items-center gap-3">
             <div className="rounded-xl bg-red-50 p-2.5 text-red-600">
               <Package size={20} />
             </div>
+
             <div>
-              <h2 className="font-bold text-gray-900">Basic Information</h2>
+              <h2 className="font-bold text-gray-900">
+                Basic Information
+              </h2>
               <p className="text-xs text-gray-500">
                 Product name, description and classification
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleSave} className="space-y-5">
-            <div>
-              <label className={labelClass}>Product Name</label>
+          <form
+            id="product-details-form"
+            onSubmit={handleSave}
+            className="space-y-5"
+          >
+            <Field label="Product Name">
               <input
                 disabled={!isEditing}
                 value={formData.name}
                 onChange={(e) => updateField("name", e.target.value)}
                 className={inputClass}
               />
-            </div>
+            </Field>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <div>
-                <label className={labelClass}>SKU</label>
+              <Field label="SKU">
                 <input
                   disabled={!isEditing}
                   value={formData.sku}
                   onChange={(e) => updateField("sku", e.target.value)}
                   className={inputClass}
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className={labelClass}>Brand</label>
+              <Field label="Brand">
                 <input
-                  disabled={!isEditing}
-                  value={formData.brand}
-                  onChange={(e) => updateField("brand", e.target.value)}
+                  disabled
+                  value={product.brand_name || "—"}
                   className={inputClass}
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className={labelClass}>Category</label>
+              <Field label="Category">
                 <input
-                  disabled={!isEditing}
-                  value={formData.category}
-                  onChange={(e) => updateField("category", e.target.value)}
+                  disabled
+                  value={product.category_name || "—"}
                   className={inputClass}
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className={labelClass}>Material</label>
+              <Field label="Slug">
                 <input
-                  disabled={!isEditing}
-                  value={formData.material}
-                  onChange={(e) => updateField("material", e.target.value)}
+                  disabled
+                  value={product.slug || "—"}
                   className={inputClass}
                 />
-              </div>
-
-              <div>
-                <label className={labelClass}>Color</label>
-                <input
-                  disabled={!isEditing}
-                  value={formData.color}
-                  onChange={(e) => updateField("color", e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label className={labelClass}>Status</label>
-                <select
-                  disabled={!isEditing}
-                  value={formData.status}
-                  onChange={(e) => updateField("status", e.target.value)}
-                  className={inputClass}
-                >
-                  <option>Active</option>
-                  <option>Inactive</option>
-                </select>
-              </div>
+              </Field>
             </div>
 
-            <div>
-              <label className={labelClass}>Description</label>
+            <Field label="Short Description">
+              <input
+                disabled={!isEditing}
+                value={formData.short_description}
+                onChange={(e) =>
+                  updateField("short_description", e.target.value)
+                }
+                className={inputClass}
+              />
+            </Field>
+
+            <Field label="Full Description">
               <textarea
                 disabled={!isEditing}
                 rows={4}
                 value={formData.description}
-                onChange={(e) => updateField("description", e.target.value)}
+                onChange={(e) =>
+                  updateField("description", e.target.value)
+                }
                 className={inputClass}
               />
+            </Field>
+
+            <div className="space-y-3 border-t border-gray-100 pt-4">
+              <label className="flex items-center gap-3 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  disabled={!isEditing}
+                  checked={formData.is_active}
+                  onChange={(e) =>
+                    updateField("is_active", e.target.checked)
+                  }
+                  className="h-4 w-4 accent-red-600"
+                />
+                Active product
+              </label>
+
+              <label className="flex items-center gap-3 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  disabled={!isEditing}
+                  checked={formData.is_featured}
+                  onChange={(e) =>
+                    updateField("is_featured", e.target.checked)
+                  }
+                  className="h-4 w-4 accent-red-600"
+                />
+                Featured product
+              </label>
             </div>
           </form>
         </div>
@@ -373,42 +698,71 @@ export default function ProductDetailsPage() {
             <div className="rounded-xl bg-green-50 p-2.5 text-green-600">
               <IndianRupee size={20} />
             </div>
+
             <div>
               <h2 className="font-bold text-gray-900">Pricing Details</h2>
-              <p className="text-xs text-gray-500">Product pricing information</p>
+              <p className="text-xs text-gray-500">
+                Product-level pricing information
+              </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <div>
-              <label className={labelClass}>Selling Price (₹)</label>
+            <Field label="MRP (₹)">
               <input
                 type="number"
+                min="0"
+                step="0.01"
                 disabled={!isEditing}
-                value={formData.price}
-                onChange={(e) => updateField("price", Number(e.target.value))}
+                value={formData.mrp}
+                onChange={(e) => updateField("mrp", e.target.value)}
                 className={inputClass}
               />
-            </div>
+            </Field>
 
-            <div>
-              <label className={labelClass}>Compare at Price (₹)</label>
+            <Field label="Selling Price (₹)">
               <input
                 type="number"
+                min="0"
+                step="0.01"
                 disabled={!isEditing}
-                value={formData.comparePrice}
+                value={formData.selling_price}
                 onChange={(e) =>
-                  updateField("comparePrice", Number(e.target.value))
+                  updateField("selling_price", e.target.value)
                 }
                 className={inputClass}
               />
-            </div>
+            </Field>
+
+            <Field label="Tax Rate ID">
+              <input
+                disabled={!isEditing}
+                value={formData.tax_rate}
+                onChange={(e) => updateField("tax_rate", e.target.value)}
+                placeholder="Tax rate UUID (optional)"
+                className={inputClass}
+              />
+            </Field>
           </div>
+
+          <label className="mt-5 flex items-center gap-3 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              disabled={!isEditing}
+              checked={formData.is_tax_inclusive}
+              onChange={(e) =>
+                updateField("is_tax_inclusive", e.target.checked)
+              }
+              className="h-4 w-4 accent-red-600"
+            />
+            Selling price includes tax
+          </label>
 
           <div className="mt-5 rounded-xl bg-gray-50 p-4">
             <p className="text-xs text-gray-500">Current Selling Price</p>
             <p className="mt-1 text-2xl font-bold text-gray-900">
-              ₹{Number(formData.price).toLocaleString("en-IN")}
+              ₹
+              {Number(formData.selling_price || 0).toLocaleString("en-IN")}
             </p>
           </div>
         </section>
@@ -418,142 +772,263 @@ export default function ProductDetailsPage() {
             <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
               <Layers size={20} />
             </div>
+
             <div>
-              <h2 className="font-bold text-gray-900">Inventory Details</h2>
-              <p className="text-xs text-gray-500">Manage available product stock</p>
+              <h2 className="font-bold text-gray-900">
+                Inventory Details
+              </h2>
+              <p className="text-xs text-gray-500">
+                Stock is managed through the inventory module
+              </p>
             </div>
           </div>
 
-          <div>
-            <label className={labelClass}>Available Stock</label>
-            <input
-              type="number"
-              min="0"
-              disabled={!isEditing}
-              value={formData.stock}
-              onChange={(e) => updateField("stock", Number(e.target.value))}
-              className={inputClass}
-            />
+          <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+            <p className="text-sm font-semibold text-blue-800">
+              Inventory management is separate
+            </p>
+            <p className="mt-2 text-sm text-blue-700">
+              Stock quantity, low-stock threshold and stock movements are
+              maintained by the Inventory API, not by editing product details.
+            </p>
           </div>
 
-          <div className="mt-5 rounded-xl bg-gray-50 p-4">
-            <p className="text-xs text-gray-500">Current Stock</p>
-            <p className="mt-1 text-2xl font-bold text-gray-900">
-              {formData.stock} <span className="text-sm font-medium">units</span>
-            </p>
+          <div className="mt-5 flex items-center justify-between rounded-xl bg-gray-50 p-4">
+            <span className="text-sm text-gray-500">Stock information</span>
+            <span className="text-sm font-semibold text-gray-800">
+              {stockLabel}
+            </span>
           </div>
         </section>
       </div>
 
-      {/* Variants */}
+      {/* Product Variants */}
       <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-bold text-gray-900">Product Variants</h2>
             <p className="mt-1 text-xs text-gray-500">
-              Available sizes and product options
+              Product-specific combinations such as size, color or storage
             </p>
           </div>
 
-          <span className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-600">
-            {formData.sizes.length} Variants
-          </span>
-        </div>
+          <div className="flex items-center gap-3">
+            <span className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-600">
+              {variants.length} Variants
+            </span>
 
-        <div className="flex flex-wrap gap-2">
-          {formData.sizes.map((size) => (
-            <div
-              key={size}
-              className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-700"
+            <button
+              type="button"
+              onClick={() => {
+                setVariantError("");
+                setShowVariantForm(!showVariantForm);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
             >
-              {size}
-              {isEditing && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateField(
-                      "sizes",
-                      formData.sizes.filter((item) => item !== size)
-                    )
-                  }
-                  className="text-gray-400 hover:text-red-600"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-          ))}
+              <Plus size={16} />
+              Add Variant
+            </button>
+          </div>
         </div>
 
-        {isEditing && (
-          <button
-            type="button"
-            onClick={() => {
-              const newSize = window.prompt("Enter new size or variant:");
-              if (newSize?.trim() && !formData.sizes.includes(newSize.trim())) {
-                updateField("sizes", [...formData.sizes, newSize.trim()]);
-              }
-            }}
-            className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-red-600 hover:text-red-700"
+        {variantError && !showVariantForm && (
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            {variantError}
+          </div>
+        )}
+
+        {showVariantForm && (
+          <form
+            onSubmit={handleAddVariant}
+            className="mb-6 space-y-4 rounded-xl border border-gray-200 bg-gray-50 p-4"
           >
-            <Plus size={16} />
-            Add Variant
-          </button>
+            {variantError && (
+              <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                {variantError}
+              </div>
+            )}
+
+            <Field label="Variant SKU">
+              <input
+                required
+                value={variantForm.sku}
+                onChange={(e) =>
+                  setVariantForm({
+                    ...variantForm,
+                    sku: e.target.value,
+                  })
+                }
+                placeholder="Example: PRODUCT-BLACK-M"
+                className={inputClass}
+              />
+            </Field>
+
+            <Field label="Variant Attributes (JSON)">
+              <textarea
+                required
+                rows={4}
+                value={variantForm.attributes}
+                onChange={(e) =>
+                  setVariantForm({
+                    ...variantForm,
+                    attributes: e.target.value,
+                  })
+                }
+                className={inputClass}
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Example: {"{"}"size": "M", "color": "Black"{"}"}
+              </p>
+            </Field>
+
+            <label className="flex items-center gap-3 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={variantForm.is_active}
+                onChange={(e) =>
+                  setVariantForm({
+                    ...variantForm,
+                    is_active: e.target.checked,
+                  })
+                }
+                className="h-4 w-4 accent-red-600"
+              />
+              Active variant
+            </label>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowVariantForm(false)}
+                disabled={savingVariant}
+                className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-600"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={savingVariant}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {savingVariant && (
+                  <RefreshCw size={15} className="animate-spin" />
+                )}
+                {savingVariant ? "Saving..." : "Create Variant"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {variants.length === 0 ? (
+          <div className="rounded-xl bg-gray-50 py-10 text-center">
+            <Layers size={30} className="mx-auto text-gray-300" />
+            <p className="mt-3 font-semibold text-gray-700">
+              No variants found
+            </p>
+            <p className="mt-1 text-sm text-gray-400">
+              Add a variant to create product combinations.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[650px] text-left">
+              <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                <tr>
+                  <th className="px-4 py-3">SKU</th>
+                  <th className="px-4 py-3">Attributes</th>
+                  <th className="px-4 py-3">Price</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Purchasable</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-gray-100">
+                {variants.map((variant) => (
+                  <tr key={variant.id}>
+                    <td className="px-4 py-4 text-sm font-semibold text-gray-800">
+                      {variant.sku}
+                    </td>
+
+                    <td className="px-4 py-4 text-sm text-gray-600">
+                      {variant.attributes
+                        ? Object.entries(variant.attributes)
+                            .map(([key, value]) => `${key}: ${value}`)
+                            .join(", ")
+                        : "—"}
+                    </td>
+
+                    <td className="px-4 py-4 text-sm text-gray-700">
+                      {variant.pricing?.selling_price != null
+                        ? `₹${Number(
+                            variant.pricing.selling_price
+                          ).toLocaleString("en-IN")}`
+                        : "—"}
+                    </td>
+
+                    <td className="px-4 py-4">
+                      <StatusBadge active={variant.is_active} />
+                    </td>
+
+                    <td className="px-4 py-4 text-sm text-gray-600">
+                      {variant.is_purchasable ? "Yes" : "No"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
       {/* Product Metadata */}
       <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-        <h2 className="mb-4 font-bold text-gray-900">Additional Information</h2>
+        <h2 className="mb-4 font-bold text-gray-900">
+          Additional Information
+        </h2>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <p className="text-xs text-gray-500">Product ID</p>
-            <p className="mt-1 text-sm font-semibold text-gray-800">
-              {productId}
+            <p className="mt-1 break-all text-sm font-semibold text-gray-800">
+              {product.id}
             </p>
           </div>
 
           <div>
             <p className="text-xs text-gray-500">Created At</p>
             <p className="mt-1 text-sm font-semibold text-gray-800">
-              {formData.createdAt}
+              {product.created_at
+                ? new Date(product.created_at).toLocaleString("en-IN")
+                : "—"}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-xs text-gray-500">Last Updated</p>
+            <p className="mt-1 text-sm font-semibold text-gray-800">
+              {product.updated_at
+                ? new Date(product.updated_at).toLocaleString("en-IN")
+                : "—"}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-xs text-gray-500">Featured Product</p>
+            <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-gray-800">
+              <Star
+                size={15}
+                className={
+                  product.is_featured
+                    ? "fill-amber-400 text-amber-400"
+                    : "text-gray-300"
+                }
+              />
+              {product.is_featured ? "Yes" : "No"}
             </p>
           </div>
         </div>
       </section>
-
-      {/* Delete Confirmation */}
-      {showDeleteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
-              <Trash2 size={22} />
-            </div>
-
-            <h3 className="text-lg font-bold text-gray-900">Delete Product?</h3>
-            <p className="mt-2 text-sm text-gray-500">
-              Are you sure you want to delete this product? This is only a
-              preview action and will redirect you to the products list.
-            </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                onClick={() => setShowDeleteModal(false)}
-                className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

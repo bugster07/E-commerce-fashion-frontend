@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -11,97 +11,244 @@ import {
   Plus,
   Eye,
   X,
+  Loader2,
+  RefreshCw,
 } from "lucide-react";
+import { apiRequest } from "@/lib/api";
 
-const initialItems = [
-  { id: "2", name: "Classic Denim Jacket", sku: "STY-JK-002", category: "Men's Clothing", warehouse: "Main Warehouse", stock: 8, reorder: 10 },
-  { id: "5", name: "Slim Fit Formal Shirt", sku: "STY-SH-005", category: "Men's Clothing", warehouse: "Delhi Warehouse", stock: 5, reorder: 10 },
-  { id: "7", name: "Printed Summer Dress", sku: "STY-DR-007", category: "Women's Clothing", warehouse: "Mumbai Warehouse", stock: 4, reorder: 8 },
-  { id: "8", name: "Leather Wallet", sku: "STY-WL-008", category: "Accessories", warehouse: "Main Warehouse", stock: 3, reorder: 6 },
-];
+const extractResults = (data) =>
+  Array.isArray(data) ? data : data?.results || [];
+
+const getErrorMessage = (error) =>
+  error?.message || "Something went wrong. Please try again.";
 
 export default function LowStockPage() {
-  const [items, setItems] = useState(initialItems);
+  const [items, setItems] = useState([]);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
   const [quantity, setQuantity] = useState("");
+  const [reason, setReason] = useState("New Stock");
 
-  const filtered = items.filter((item) =>
-    `${item.name} ${item.sku}`.toLowerCase().includes(search.toLowerCase())
-  );
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleRestock = (e) => {
+  const fetchLowStock = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const params = new URLSearchParams({
+        stock_status: "LOW_STOCK",
+        page_size: "100",
+        ordering: "available_quantity",
+      });
+
+      if (search.trim()) {
+        params.set("search", search.trim());
+      }
+
+      const data = await apiRequest(
+        `/inventory/?${params.toString()}`
+      );
+
+      setItems(extractResults(data));
+    } catch (err) {
+      setItems([]);
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [search]);
+
+  useEffect(() => {
+    fetchLowStock();
+  }, [fetchLowStock]);
+
+  const stats = useMemo(() => {
+    return {
+      count: items.length,
+
+      available: items.reduce(
+        (sum, item) => sum + (item.available_quantity || 0),
+        0
+      ),
+
+      required: items.reduce(
+        (sum, item) =>
+          sum +
+          Math.max(
+            0,
+            (item.low_stock_threshold || 0) -
+              (item.available_quantity || 0)
+          ),
+        0
+      ),
+    };
+  }, [items]);
+
+  const handleRestock = async (e) => {
     e.preventDefault();
+
     const amount = Number(quantity);
 
-    if (!amount || amount < 1) return;
+    if (!Number.isInteger(amount) || amount < 1) {
+      alert("Please enter a valid whole quantity.");
+      return;
+    }
 
-    setItems((prev) =>
-      prev
-        .map((item) =>
-          item.id === selected.id
-            ? { ...item, stock: item.stock + amount }
-            : item
-        )
-        .filter((item) => item.stock <= item.reorder)
-    );
+    try {
+      setSubmitting(true);
 
-    setSelected(null);
-    setQuantity("");
-    alert("Stock updated in preview mode.");
+      await apiRequest(
+        `/inventory/${selected.id}/stock-in/`,
+        {
+          method: "POST",
+          body: {
+            quantity: amount,
+            movement_type: "STOCK_IN",
+            reason,
+          },
+        }
+      );
+
+      setSelected(null);
+      setQuantity("");
+      await fetchLowStock();
+
+      alert("Stock replenished successfully.");
+    } catch (err) {
+      alert(getErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="min-h-screen space-y-6 bg-gray-50 p-4 sm:p-6 lg:p-8">
+      {/* Header */}
       <div>
-        <Link href="/admin/inventory" className="mb-3 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-red-600">
-          <ArrowLeft size={16} /> Back to Inventory
+        <Link
+          href="/admin/inventory"
+          className="mb-3 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-red-600"
+        >
+          <ArrowLeft size={16} />
+          Back to Inventory
         </Link>
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Low Stock Products</h1>
-            <p className="mt-1 text-sm text-gray-500">Products that have reached or fallen below their reorder level.</p>
+            <h1 className="text-2xl font-bold text-gray-900">
+              Low Stock Products
+            </h1>
+            <p className="mt-1 text-sm text-gray-500">
+              Products that have reached or fallen below their reorder level.
+            </p>
           </div>
+
           <span className="rounded-full bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-700">
-            {items.length} Products Need Attention
+            {stats.count} Products Need Attention
           </span>
         </div>
       </div>
 
+      {/* Alert */}
       <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
         <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 text-amber-600" size={20} />
+          <AlertTriangle
+            className="mt-0.5 text-amber-600"
+            size={20}
+          />
           <div>
-            <p className="text-sm font-semibold text-amber-800">Restocking Alert</p>
-            <p className="mt-1 text-xs text-amber-700">Review these products and replenish their stock before they run out.</p>
+            <p className="text-sm font-semibold text-amber-800">
+              Restocking Alert
+            </p>
+            <p className="mt-1 text-xs text-amber-700">
+              Review these products and replenish their stock before they run out.
+            </p>
           </div>
         </div>
       </div>
 
+      {/* Error */}
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+          <p className="text-sm font-semibold text-red-700">
+            Unable to load low-stock products
+          </p>
+          <p className="mt-1 text-sm text-red-600">{error}</p>
+          <button
+            onClick={fetchLowStock}
+            className="mt-2 text-sm font-semibold text-red-700 underline"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {/* Stats */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <p className="text-sm text-gray-500">Low Stock Products</p>
-          <p className="mt-2 text-2xl font-bold text-gray-900">{items.length}</p>
+          <p className="mt-2 text-2xl font-bold text-gray-900">
+            {stats.count}
+          </p>
         </div>
+
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <p className="text-sm text-gray-500">Total Available Units</p>
-          <p className="mt-2 text-2xl font-bold text-gray-900">{items.reduce((sum, item) => sum + item.stock, 0)}</p>
+          <p className="mt-2 text-2xl font-bold text-gray-900">
+            {stats.available}
+          </p>
         </div>
+
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <p className="text-sm text-gray-500">Units Needed to Reorder Level</p>
-          <p className="mt-2 text-2xl font-bold text-amber-600">{items.reduce((sum, item) => sum + Math.max(0, item.reorder - item.stock), 0)}</p>
+          <p className="text-sm text-gray-500">
+            Units Needed to Reach Threshold
+          </p>
+          <p className="mt-2 text-2xl font-bold text-amber-600">
+            {stats.required}
+          </p>
         </div>
       </div>
 
+      {/* Table */}
       <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         <div className="flex flex-col justify-between gap-3 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
           <div>
-            <h2 className="font-bold text-gray-900">Restocking Required</h2>
-            <p className="mt-1 text-xs text-gray-500">{filtered.length} matching products</p>
+            <h2 className="font-bold text-gray-900">
+              Restocking Required
+            </h2>
+            <p className="mt-1 text-xs text-gray-500">
+              {items.length} matching inventory records
+            </p>
           </div>
-          <div className="relative">
-            <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search product or SKU..." className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-red-400 sm:w-64" />
+
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search product or SKU..."
+                className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-red-400 sm:w-64"
+              />
+            </div>
+
+            <button
+              onClick={fetchLowStock}
+              disabled={loading}
+              title="Refresh"
+              className="rounded-xl border border-gray-200 px-3 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            >
+              <RefreshCw
+                size={17}
+                className={loading ? "animate-spin" : ""}
+              />
+            </button>
           </div>
         </div>
 
@@ -110,67 +257,211 @@ export default function LowStockPage() {
             <thead className="bg-gray-50 text-xs uppercase text-gray-500">
               <tr>
                 <th className="px-5 py-4">Product</th>
-                <th className="px-5 py-4">Warehouse</th>
                 <th className="px-5 py-4">Available Stock</th>
-                <th className="px-5 py-4">Reorder Level</th>
+                <th className="px-5 py-4">Total Quantity</th>
+                <th className="px-5 py-4">Reorder Threshold</th>
                 <th className="px-5 py-4">Required Units</th>
                 <th className="px-5 py-4 text-right">Actions</th>
               </tr>
             </thead>
+
             <tbody className="divide-y divide-gray-100">
-              {filtered.map((item) => (
-                <tr key={item.id} className="hover:bg-gray-50">
-                  <td className="px-5 py-4">
-                    <p className="text-sm font-semibold text-gray-900">{item.name}</p>
-                    <p className="mt-1 text-xs text-gray-500">{item.sku} · {item.category}</p>
-                  </td>
-                  <td className="px-5 py-4 text-sm text-gray-600">{item.warehouse}</td>
-                  <td className="px-5 py-4">
-                    <span className="font-bold text-amber-600">{item.stock}</span>
-                    <span className="ml-1 text-xs text-gray-400">units</span>
-                  </td>
-                  <td className="px-5 py-4 text-sm text-gray-600">{item.reorder}</td>
-                  <td className="px-5 py-4 text-sm font-semibold text-gray-800">{Math.max(0, item.reorder - item.stock)} units</td>
-                  <td className="px-5 py-4">
-                    <div className="flex justify-end gap-2">
-                      <Link href={`/admin/inventory/${item.id}`} title="View details" className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-100">
-                        <Eye size={16} />
-                      </Link>
-                      <button onClick={() => setSelected(item)} title="Restock" className="rounded-lg bg-red-600 p-2 text-white hover:bg-red-700">
-                        <Plus size={16} />
-                      </button>
-                    </div>
+              {loading ? (
+                <tr>
+                  <td colSpan="6" className="px-5 py-14 text-center">
+                    <Loader2
+                      size={28}
+                      className="mx-auto animate-spin text-red-500"
+                    />
+                    <p className="mt-3 text-sm text-gray-500">
+                      Loading low-stock products...
+                    </p>
                   </td>
                 </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr><td colSpan="6" className="px-5 py-12 text-center text-sm text-gray-500">No low-stock products found.</td></tr>
+              ) : (
+                <>
+                  {items.map((item) => {
+                    const product = item.product_detail || {};
+                    const variant = item.variant_detail || {};
+
+                    const available = item.available_quantity || 0;
+                    const threshold = item.low_stock_threshold || 0;
+
+                    return (
+                      <tr
+                        key={item.id}
+                        className="hover:bg-gray-50"
+                      >
+                        <td className="px-5 py-4">
+                          <p className="text-sm font-semibold text-gray-900">
+                            {product.name || product.title || "Product"}
+                          </p>
+                          <p className="mt-1 text-xs text-gray-500">
+                            {variant.sku || product.sku || "SKU unavailable"}
+                            {variant.name ? ` · ${variant.name}` : ""}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span className="font-bold text-amber-600">
+                            {available}
+                          </span>
+                          <span className="ml-1 text-xs text-gray-400">
+                            units
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-gray-600">
+                          {item.quantity ?? 0}
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-gray-600">
+                          {threshold}
+                        </td>
+
+                        <td className="px-5 py-4 text-sm font-semibold text-gray-800">
+                          {Math.max(0, threshold - available)} units
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <div className="flex justify-end gap-2">
+                            <Link
+                              href={`/admin/inventory/${item.id}`}
+                              title="View details"
+                              className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-100"
+                            >
+                              <Eye size={16} />
+                            </Link>
+
+                            <button
+                              onClick={() => {
+                                setSelected(item);
+                                setQuantity("");
+                                setReason("New Stock");
+                              }}
+                              title="Restock"
+                              className="rounded-lg bg-red-600 p-2 text-white hover:bg-red-700"
+                            >
+                              <Plus size={16} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {items.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan="6"
+                        className="px-5 py-12 text-center"
+                      >
+                        <Package
+                          size={35}
+                          className="mx-auto text-gray-300"
+                        />
+                        <p className="mt-3 font-semibold text-gray-700">
+                          No low-stock products found
+                        </p>
+                        <p className="mt-1 text-sm text-gray-400">
+                          All loaded inventory records are above their low-stock threshold.
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
           </table>
         </div>
       </section>
 
+      {/* Restock Modal */}
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form onSubmit={handleRestock} className="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl">
+          <form
+            onSubmit={handleRestock}
+            className="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl"
+          >
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-gray-900">Restock Product</h3>
-                <p className="mt-1 text-xs text-gray-500">{selected.name}</p>
+                <h3 className="text-lg font-bold text-gray-900">
+                  Restock Product
+                </h3>
+                <p className="mt-1 text-xs text-gray-500">
+                  {(selected.product_detail || {}).name || "Selected product"}
+                </p>
               </div>
-              <button type="button" onClick={() => setSelected(null)} className="text-gray-400 hover:text-gray-700"><X size={20} /></button>
+
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setSelected(null)}
+                className="text-gray-400 hover:text-gray-700"
+              >
+                <X size={20} />
+              </button>
             </div>
+
             <div className="rounded-xl bg-gray-50 p-4 text-sm">
-              Current stock: <strong>{selected.stock}</strong> · Reorder level: <strong>{selected.reorder}</strong>
+              Current available stock:{" "}
+              <strong>{selected.available_quantity}</strong>
+              <br />
+              Reorder threshold:{" "}
+              <strong>{selected.low_stock_threshold}</strong>
             </div>
+
             <div>
-              <label className="mb-2 block text-sm font-semibold text-gray-700">Add Quantity</label>
-              <input type="number" min="1" required value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="Enter quantity" className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400" />
+              <label className="mb-2 block text-sm font-semibold text-gray-700">
+                Add Quantity
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                required
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                placeholder="Enter quantity"
+                className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
+              />
             </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-gray-700">
+                Reason
+              </label>
+              <select
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
+              >
+                <option>New Stock</option>
+                <option>Purchase Received</option>
+                <option>Customer Return</option>
+              </select>
+            </div>
+
             <div className="flex justify-end gap-3">
-              <button type="button" onClick={() => setSelected(null)} className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700">Cancel</button>
-              <button type="submit" className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700">Update Stock</button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setSelected(null)}
+                className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {submitting && (
+                  <Loader2 size={16} className="animate-spin" />
+                )}
+                Update Stock
+              </button>
             </div>
           </form>
         </div>

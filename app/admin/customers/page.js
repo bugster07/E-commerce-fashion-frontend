@@ -11,94 +11,13 @@ import {
   Eye,
   Ban,
   CheckCircle2,
-  Filter,
   Download,
-  MoreHorizontal,
   Mail,
   Phone,
   ShoppingBag,
   IndianRupee,
+  AlertCircle,
 } from "lucide-react";
-
-const initialCustomers = [
-  {
-    id: "CUS-001",
-    name: "Aarav Sharma",
-    email: "aarav@gmail.com",
-    phone: "+91 98765 43210",
-    joined: "Dec 20, 2026",
-    orders: 12,
-    spent: 18450,
-    status: "Active",
-    initials: "AS",
-  },
-  {
-    id: "CUS-002",
-    name: "Ananya Singh",
-    email: "ananya@gmail.com",
-    phone: "+91 98765 12345",
-    joined: "Dec 21, 2026",
-    orders: 8,
-    spent: 12400,
-    status: "Active",
-    initials: "AS",
-  },
-  {
-    id: "CUS-003",
-    name: "Rohan Verma",
-    email: "rohan@gmail.com",
-    phone: "+91 98765 67890",
-    joined: "Dec 22, 2026",
-    orders: 15,
-    spent: 25600,
-    status: "Active",
-    initials: "RV",
-  },
-  {
-    id: "CUS-004",
-    name: "Isha Gupta",
-    email: "isha@gmail.com",
-    phone: "+91 98765 11111",
-    joined: "Dec 23, 2026",
-    orders: 3,
-    spent: 4200,
-    status: "Blocked",
-    initials: "IG",
-  },
-  {
-    id: "CUS-005",
-    name: "Kabir Mehta",
-    email: "kabir@gmail.com",
-    phone: "+91 98765 22222",
-    joined: "Dec 24, 2026",
-    orders: 6,
-    spent: 9800,
-    status: "Active",
-    initials: "KM",
-  },
-  {
-    id: "CUS-006",
-    name: "Meera Kapoor",
-    email: "meera@gmail.com",
-    phone: "+91 98765 33333",
-    joined: "Dec 25, 2026",
-    orders: 0,
-    spent: 0,
-    status: "Active",
-    initials: "MK",
-  },
-  {
-    id: "CUS-007",
-    name: "Aditya Jain",
-    email: "aditya@gmail.com",
-    phone: "+91 98765 44444",
-    joined: "Dec 25, 2026",
-    orders: 2,
-    spent: 3200,
-    status: "Blocked",
-    initials: "AJ",
-  },
-];
 
 const statusStyles = {
   Active: "bg-green-50 text-green-700",
@@ -136,9 +55,11 @@ function MetricCard({ title, value, icon: Icon, color, subtitle }) {
 }
 
 export default function CustomersPage() {
-  const [customers, setCustomers] = useState(initialCustomers);
+  // Customer API is not yet available.
+  const [customers] = useState([]);
   const [activeTab, setActiveTab] = useState("All Customers");
   const [search, setSearch] = useState("");
+  const [message, setMessage] = useState("");
 
   const counts = {
     all: customers.length,
@@ -158,28 +79,14 @@ export default function CustomersPage() {
       const term = search.toLowerCase();
 
       const matchesSearch =
-        customer.name.toLowerCase().includes(term) ||
-        customer.email.toLowerCase().includes(term) ||
-        customer.phone.toLowerCase().includes(term) ||
-        customer.id.toLowerCase().includes(term);
+        (customer.name || "").toLowerCase().includes(term) ||
+        (customer.email || "").toLowerCase().includes(term) ||
+        (customer.phone || "").toLowerCase().includes(term) ||
+        String(customer.id || "").toLowerCase().includes(term);
 
       return matchesTab && matchesSearch;
     });
   }, [customers, activeTab, search]);
-
-  const toggleStatus = (id) => {
-    setCustomers((prev) =>
-      prev.map((customer) =>
-        customer.id === id
-          ? {
-              ...customer,
-              status:
-                customer.status === "Active" ? "Blocked" : "Active",
-            }
-          : customer
-      )
-    );
-  };
 
   const stats = [
     {
@@ -212,6 +119,59 @@ export default function CustomersPage() {
     },
   ];
 
+  const exportCustomers = () => {
+    if (!customers.length) {
+      setMessage("No customer records available to export.");
+      return;
+    }
+
+    const headers = [
+      "Customer ID",
+      "Name",
+      "Email",
+      "Phone",
+      "Join Date",
+      "Orders",
+      "Total Spent",
+      "Status",
+    ];
+
+    const rows = customers.map((customer) => [
+      customer.id,
+      customer.name,
+      customer.email,
+      customer.phone,
+      customer.joined,
+      customer.orders,
+      customer.spent,
+      customer.status,
+    ]);
+
+    const csv = [headers, ...rows]
+      .map((row) =>
+        row
+          .map(
+            (value) =>
+              `"${String(value ?? "").replaceAll('"', '""')}"`
+          )
+          .join(",")
+      )
+      .join("\n");
+
+    const blob = new Blob([csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "customers.csv";
+    link.click();
+
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-7">
       {/* Header */}
@@ -225,10 +185,31 @@ export default function CustomersPage() {
           </p>
         </div>
 
-        <button className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">
+        <button
+          onClick={exportCustomers}
+          className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50"
+        >
           <Download size={17} />
           Export Customers
         </button>
+      </div>
+
+      {/* API Notice */}
+      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <AlertCircle
+          size={20}
+          className="mt-0.5 shrink-0 text-amber-600"
+        />
+        <div>
+          <p className="text-sm font-semibold text-amber-900">
+            Customer API integration pending
+          </p>
+          <p className="mt-1 text-sm text-amber-800">
+            Customer listing, profile details, order history and
+            account status management will be enabled once the
+            backend APIs are available.
+          </p>
+        </div>
       </div>
 
       {/* Stats */}
@@ -248,7 +229,7 @@ export default function CustomersPage() {
             View customer profiles, orders and account status.
           </p>
 
-          {/* Search and Filters */}
+          {/* Search */}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <div className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 focus-within:border-red-300 sm:max-w-sm">
               <Search size={18} className="text-gray-400" />
@@ -260,11 +241,6 @@ export default function CustomersPage() {
                 className="w-full text-sm text-gray-700 outline-none"
               />
             </div>
-
-            <button className="flex items-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-sm text-gray-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600">
-              <Filter size={17} />
-              Filters
-            </button>
           </div>
 
           {/* Tabs */}
@@ -289,10 +265,10 @@ export default function CustomersPage() {
                   {tab === "All Customers"
                     ? counts.all
                     : tab === "Active"
-                      ? counts.active
-                      : tab === "New Customers"
-                        ? counts.new
-                        : counts.blocked}
+                    ? counts.active
+                    : tab === "New Customers"
+                    ? counts.new
+                    : counts.blocked}
                 </span>
               </button>
             ))}
@@ -320,11 +296,11 @@ export default function CustomersPage() {
                   key={customer.id}
                   className="transition hover:bg-gray-50"
                 >
-                  {/* Customer */}
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-sm font-semibold text-red-600">
-                        {customer.initials}
+                        {customer.initials ||
+                          customer.name?.slice(0, 2).toUpperCase()}
                       </div>
 
                       <div>
@@ -338,7 +314,6 @@ export default function CustomersPage() {
                     </div>
                   </td>
 
-                  {/* Contact */}
                   <td className="px-6 py-4">
                     <p className="flex items-center gap-2 text-sm text-gray-700">
                       <Mail size={14} className="text-gray-400" />
@@ -350,80 +325,57 @@ export default function CustomersPage() {
                     </p>
                   </td>
 
-                  {/* Join Date */}
                   <td className="px-6 py-4 text-sm text-gray-500">
                     {customer.joined}
                   </td>
 
-                  {/* Orders */}
                   <td className="px-6 py-4">
                     <span className="flex items-center gap-2 text-sm text-gray-700">
-                      <ShoppingBag size={15} className="text-gray-400" />
+                      <ShoppingBag
+                        size={15}
+                        className="text-gray-400"
+                      />
                       {customer.orders}
                     </span>
                   </td>
 
-                  {/* Spent */}
                   <td className="px-6 py-4">
                     <span className="flex items-center gap-1 text-sm font-semibold text-gray-800">
                       <IndianRupee size={14} />
-                      {customer.spent.toLocaleString("en-IN")}
+                      {Number(customer.spent || 0).toLocaleString("en-IN")}
                     </span>
                   </td>
 
-                  {/* Status */}
                   <td className="px-6 py-4">
                     <StatusBadge status={customer.status} />
                   </td>
 
-                  {/* Actions */}
                   <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <button
-                        title="View customer"
-                        className="rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Eye size={17} />
-                      </button>
-
-                      <button
-                        title={
-                          customer.status === "Active"
-                            ? "Block customer"
-                            : "Unblock customer"
-                        }
-                        onClick={() => toggleStatus(customer.id)}
-                        className={`rounded-lg p-2 transition ${
-                          customer.status === "Active"
-                            ? "text-red-500 hover:bg-red-50"
-                            : "text-green-600 hover:bg-green-50"
-                        }`}
-                      >
-                        {customer.status === "Active" ? (
-                          <Ban size={17} />
-                        ) : (
-                          <CheckCircle2 size={17} />
-                        )}
-                      </button>
-
-                      <button
-                        title="More options"
-                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
-                      >
-                        <MoreHorizontal size={17} />
-                      </button>
-                    </div>
+                    <button
+                      disabled
+                      title="Customer detail API pending"
+                      className="cursor-not-allowed rounded-lg p-2 text-gray-300"
+                    >
+                      <Eye size={17} />
+                    </button>
                   </td>
                 </tr>
               ))}
 
               {filteredCustomers.length === 0 && (
                 <tr>
-                  <td
-                    colSpan="7"
-                    className="py-12 text-center text-sm text-gray-400"
-                  >
-                    No customers found.
+                  <td colSpan="7" className="py-14 text-center">
+                    <Users
+                      size={32}
+                      className="mx-auto mb-3 text-gray-300"
+                    />
+                    <p className="font-semibold text-gray-700">
+                      No customer records available
+                    </p>
+                    <p className="mt-1 text-sm text-gray-400">
+                      Customer records will appear here after API
+                      integration.
+                    </p>
                   </td>
                 </tr>
               )}
@@ -432,13 +384,19 @@ export default function CustomersPage() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-6 py-4">
           <p className="text-xs text-gray-400">
             Showing {filteredCustomers.length} of {customers.length} customers
           </p>
-          <p className="text-xs text-gray-400">Demo data</p>
+          <p className="text-xs text-amber-600">
+            Waiting for API
+          </p>
         </div>
       </div>
+
+      {message && (
+        <p className="text-sm text-amber-700">{message}</p>
+      )}
     </div>
   );
 }

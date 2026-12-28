@@ -10,97 +10,27 @@ import {
   XCircle,
   Plus,
   Download,
-  Filter,
   Copy,
   Pencil,
   Trash2,
-  MoreHorizontal,
   CalendarDays,
-  Tag,
   Users,
+  X,
+  AlertCircle,
 } from "lucide-react";
 
-const initialCoupons = [
-  {
-    id: "CPN-001",
-    code: "WELCOME20",
-    description: "Welcome discount for new customers",
-    type: "Percentage",
-    discount: 20,
-    minimum: 999,
-    usage: 145,
-    limit: 500,
-    expiry: "Jan 31, 2027",
-    status: "Active",
-  },
-  {
-    id: "CPN-002",
-    code: "FLAT500",
-    description: "Flat discount on selected purchases",
-    type: "Fixed",
-    discount: 500,
-    minimum: 2499,
-    usage: 89,
-    limit: 200,
-    expiry: "Jan 15, 2027",
-    status: "Active",
-  },
-  {
-    id: "CPN-003",
-    code: "FESTIVE30",
-    description: "Festive season special offer",
-    type: "Percentage",
-    discount: 30,
-    minimum: 1999,
-    usage: 250,
-    limit: 250,
-    expiry: "Dec 20, 2026",
-    status: "Expired",
-  },
-  {
-    id: "CPN-004",
-    code: "STYLE10",
-    description: "Discount on fashion collections",
-    type: "Percentage",
-    discount: 10,
-    minimum: 499,
-    usage: 42,
-    limit: 300,
-    expiry: "Feb 28, 2027",
-    status: "Active",
-  },
-  {
-    id: "CPN-005",
-    code: "SAVE200",
-    description: "Flat discount on your next order",
-    type: "Fixed",
-    discount: 200,
-    minimum: 1499,
-    usage: 0,
-    limit: 100,
-    expiry: "Mar 31, 2027",
-    status: "Inactive",
-  },
-];
-
-const statusStyles = {
-  Active: "bg-green-50 text-green-700",
-  Inactive: "bg-gray-100 text-gray-600",
-  Expired: "bg-red-50 text-red-600",
+const emptyForm = {
+  code: "",
+  description: "",
+  type: "Percentage",
+  discount: "",
+  minimum: "",
+  usageLimit: "",
+  expiry: "",
 };
 
 const formatCurrency = (amount) =>
-  `₹${amount.toLocaleString("en-IN")}`;
-
-function StatusBadge({ status }) {
-  return (
-    <span
-      className={`rounded-full px-3 py-1.5 text-xs font-medium ${statusStyles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
+  `₹${Number(amount || 0).toLocaleString("en-IN")}`;
 
 function MetricCard({ title, value, icon: Icon, color, subtitle }) {
   return (
@@ -118,29 +48,18 @@ function MetricCard({ title, value, icon: Icon, color, subtitle }) {
 }
 
 export default function CouponsPage() {
-  const [coupons, setCoupons] = useState(initialCoupons);
+  const [coupons] = useState([]);
   const [activeTab, setActiveTab] = useState("All");
   const [search, setSearch] = useState("");
   const [showModal, setShowModal] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-
-  const emptyForm = {
-    code: "",
-    description: "",
-    type: "Percentage",
-    discount: "",
-    minimum: "",
-    usage: "",
-    expiry: "",
-  };
-
   const [form, setForm] = useState(emptyForm);
+  const [message, setMessage] = useState("");
 
   const counts = {
     all: coupons.length,
     active: coupons.filter((c) => c.status === "Active").length,
     expired: coupons.filter((c) => c.status === "Expired").length,
-    usage: coupons.reduce((sum, c) => sum + c.usage, 0),
+    usage: coupons.reduce((sum, c) => sum + (c.usage || 0), 0),
   };
 
   const filteredCoupons = useMemo(() => {
@@ -151,123 +70,12 @@ export default function CouponsPage() {
       const term = search.toLowerCase();
 
       const matchesSearch =
-        coupon.code.toLowerCase().includes(term) ||
-        coupon.description.toLowerCase().includes(term);
+        (coupon.code || "").toLowerCase().includes(term) ||
+        (coupon.description || "").toLowerCase().includes(term);
 
       return matchesTab && matchesSearch;
     });
   }, [coupons, activeTab, search]);
-
-  const openCreateModal = () => {
-    setEditingId(null);
-    setForm(emptyForm);
-    setShowModal(true);
-  };
-
-  const openEditModal = (coupon) => {
-    setEditingId(coupon.id);
-    setForm({
-      code: coupon.code,
-      description: coupon.description,
-      type: coupon.type,
-      discount: String(coupon.discount),
-      minimum: String(coupon.minimum),
-      usage: String(coupon.limit),
-      expiry: coupon.expiry,
-    });
-    setShowModal(true);
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    const discount = Number(form.discount);
-    const minimum = Number(form.minimum);
-    const limit = Number(form.usage);
-
-    if (
-      !form.code.trim() ||
-      !form.description.trim() ||
-      !form.expiry ||
-      !Number.isFinite(discount) ||
-      !Number.isFinite(minimum) ||
-      !Number.isFinite(limit) ||
-      discount <= 0 ||
-      minimum < 0 ||
-      limit <= 0 ||
-      (form.type === "Percentage" && discount > 100)
-    ) {
-      alert("Please enter valid coupon details.");
-      return;
-    }
-
-    const couponData = {
-      code: form.code.trim().toUpperCase(),
-      description: form.description.trim(),
-      type: form.type,
-      discount,
-      minimum,
-      usage: 0,
-      limit,
-      expiry: new Date(`${form.expiry}T00:00:00`).toLocaleDateString(
-        "en-IN",
-        { day: "2-digit", month: "short", year: "numeric" }
-      ),
-      status: "Active",
-    };
-
-    if (editingId) {
-      setCoupons((prev) =>
-        prev.map((coupon) =>
-          coupon.id === editingId
-            ? { ...coupon, ...couponData, usage: coupon.usage }
-            : coupon
-        )
-      );
-    } else {
-      setCoupons((prev) => [
-        {
-          id: `CPN-${String(Date.now()).slice(-6)}`,
-          ...couponData,
-        },
-        ...prev,
-      ]);
-    }
-
-    setShowModal(false);
-    setForm(emptyForm);
-    setEditingId(null);
-  };
-
-  const toggleStatus = (id) => {
-    setCoupons((prev) =>
-      prev.map((coupon) => {
-        if (coupon.id !== id || coupon.status === "Expired") return coupon;
-
-        return {
-          ...coupon,
-          status: coupon.status === "Active" ? "Inactive" : "Active",
-        };
-      })
-    );
-  };
-
-  const deleteCoupon = (id) => {
-    if (!window.confirm("Are you sure you want to delete this coupon?")) {
-      return;
-    }
-
-    setCoupons((prev) => prev.filter((coupon) => coupon.id !== id));
-  };
-
-  const copyCode = async (code) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      alert("Coupon code copied!");
-    } catch {
-      alert("Could not copy coupon code.");
-    }
-  };
 
   const stats = [
     {
@@ -300,6 +108,91 @@ export default function CouponsPage() {
     },
   ];
 
+  const openCreateModal = () => {
+    setForm(emptyForm);
+    setMessage("");
+    setShowModal(true);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+
+    const discount = Number(form.discount);
+    const minimum = Number(form.minimum);
+    const usageLimit = Number(form.usageLimit);
+
+    if (
+      !form.code.trim() ||
+      !form.description.trim() ||
+      !form.expiry ||
+      !Number.isFinite(discount) ||
+      !Number.isFinite(minimum) ||
+      !Number.isFinite(usageLimit) ||
+      discount <= 0 ||
+      minimum < 0 ||
+      usageLimit <= 0 ||
+      (form.type === "Percentage" && discount > 100)
+    ) {
+      setMessage("Please enter valid coupon details.");
+      return;
+    }
+
+    setMessage(
+      "Coupon form validated. Saving is pending the backend Coupon API."
+    );
+  };
+
+  const copyCode = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setMessage("Coupon code copied!");
+    } catch {
+      setMessage("Could not copy coupon code.");
+    }
+  };
+
+  const exportCoupons = () => {
+    if (!coupons.length) {
+      setMessage("No coupon records are available to export.");
+      return;
+    }
+
+    const headers = [
+      "Code",
+      "Description",
+      "Status",
+      "Discount",
+      "Expiry",
+    ];
+
+    const rows = coupons.map((coupon) => [
+      coupon.code,
+      coupon.description,
+      coupon.status,
+      coupon.discount,
+      coupon.expiry,
+    ]);
+
+    const csv = [headers, ...rows]
+      .map((row) =>
+        row.map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`).join(",")
+      )
+      .join("\n");
+
+    const blob = new Blob([csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "coupons.csv";
+    link.click();
+
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-7">
       {/* Header */}
@@ -314,7 +207,10 @@ export default function CouponsPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">
+          <button
+            onClick={exportCoupons}
+            className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50"
+          >
             <Download size={17} />
             Export
           </button>
@@ -326,6 +222,21 @@ export default function CouponsPage() {
             <Plus size={17} />
             Create Coupon
           </button>
+        </div>
+      </div>
+
+      {/* API Notice */}
+      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <AlertCircle size={20} className="mt-0.5 shrink-0 text-amber-600" />
+        <div>
+          <p className="text-sm font-semibold text-amber-900">
+            Coupon API integration pending
+          </p>
+          <p className="mt-1 text-sm text-amber-800">
+            No coupon records are being displayed until the backend API is
+            available. Create, update, delete and redemption actions are
+            not connected yet.
+          </p>
         </div>
       </div>
 
@@ -346,7 +257,6 @@ export default function CouponsPage() {
             Manage promotional offers and discount codes.
           </p>
 
-          {/* Search */}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <div className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 focus-within:border-red-300 sm:max-w-sm">
               <Search size={18} className="text-gray-400" />
@@ -358,11 +268,6 @@ export default function CouponsPage() {
                 className="w-full text-sm text-gray-700 outline-none"
               />
             </div>
-
-            <button className="flex items-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-sm text-gray-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600">
-              <Filter size={17} />
-              Filters
-            </button>
           </div>
 
           {/* Tabs */}
@@ -407,23 +312,21 @@ export default function CouponsPage() {
               {filteredCoupons.map((coupon) => (
                 <tr key={coupon.id} className="transition hover:bg-gray-50">
                   <td className="px-6 py-4">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-bold text-gray-800">
-                          {coupon.code}
-                        </p>
-                        <button
-                          onClick={() => copyCode(coupon.code)}
-                          title="Copy coupon code"
-                          className="text-gray-400 hover:text-red-600"
-                        >
-                          <Copy size={14} />
-                        </button>
-                      </div>
-                      <p className="mt-1 text-xs text-gray-400">
-                        {coupon.description}
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-bold text-gray-800">
+                        {coupon.code}
                       </p>
+                      <button
+                        onClick={() => copyCode(coupon.code)}
+                        title="Copy coupon code"
+                        className="text-gray-400 hover:text-red-600"
+                      >
+                        <Copy size={14} />
+                      </button>
                     </div>
+                    <p className="mt-1 text-xs text-gray-400">
+                      {coupon.description}
+                    </p>
                   </td>
 
                   <td className="px-6 py-4 text-sm font-semibold text-red-600">
@@ -436,81 +339,42 @@ export default function CouponsPage() {
                     {formatCurrency(coupon.minimum)}
                   </td>
 
-                  <td className="px-6 py-4">
-                    <div className="text-sm text-gray-700">
-                      {coupon.usage} / {coupon.limit}
-                    </div>
-                    <div className="mt-2 h-1.5 w-24 overflow-hidden rounded-full bg-gray-100">
-                      <div
-                        className="h-full rounded-full bg-red-500"
-                        style={{
-                          width: `${Math.min(
-                            (coupon.usage / coupon.limit) * 100,
-                            100
-                          )}%`,
-                        }}
-                      />
-                    </div>
+                  <td className="px-6 py-4 text-sm text-gray-700">
+                    {coupon.usage} / {coupon.limit}
                   </td>
 
-                  <td className="px-6 py-4">
-                    <span className="flex items-center gap-2 text-sm text-gray-500">
-                      <CalendarDays size={15} className="text-gray-400" />
+                  <td className="px-6 py-4 text-sm text-gray-500">
+                    <span className="flex items-center gap-2">
+                      <CalendarDays size={15} />
                       {coupon.expiry}
                     </span>
                   </td>
 
                   <td className="px-6 py-4">
-                    <StatusBadge status={coupon.status} />
+                    <span className="rounded-full bg-gray-100 px-3 py-1.5 text-xs text-gray-600">
+                      {coupon.status}
+                    </span>
                   </td>
 
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => openEditModal(coupon)}
-                        title="Edit coupon"
-                        className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Pencil size={16} />
-                      </button>
-
-                      {coupon.status !== "Expired" && (
-                        <button
-                          onClick={() => toggleStatus(coupon.id)}
-                          title={
-                            coupon.status === "Active"
-                              ? "Deactivate coupon"
-                              : "Activate coupon"
-                          }
-                          className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
-                        >
-                          <CheckCircle2 size={16} />
-                        </button>
-                      )}
-
-                      <button
-                        onClick={() => deleteCoupon(coupon.id)}
-                        title="Delete coupon"
-                        className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-
-                      <button className="rounded-lg p-2 text-gray-400 hover:bg-gray-100">
-                        <MoreHorizontal size={16} />
-                      </button>
-                    </div>
+                  <td className="px-6 py-4 text-sm text-gray-400">
+                    API pending
                   </td>
                 </tr>
               ))}
 
               {filteredCoupons.length === 0 && (
                 <tr>
-                  <td
-                    colSpan="7"
-                    className="py-12 text-center text-sm text-gray-400"
-                  >
-                    No coupons found.
+                  <td colSpan="7" className="py-14 text-center">
+                    <TicketPercent
+                      size={32}
+                      className="mx-auto mb-3 text-gray-300"
+                    />
+                    <p className="font-semibold text-gray-700">
+                      No coupon records available
+                    </p>
+                    <p className="mt-1 text-sm text-gray-400">
+                      Coupon records will appear here after API integration.
+                    </p>
                   </td>
                 </tr>
               )}
@@ -522,18 +386,18 @@ export default function CouponsPage() {
           <p className="text-xs text-gray-400">
             Showing {filteredCoupons.length} of {coupons.length} coupons
           </p>
-          <p className="text-xs text-gray-400">Demo data</p>
+          <p className="text-xs text-amber-600">Waiting for API</p>
         </div>
       </div>
 
-      {/* Create / Edit Modal */}
+      {/* Create Coupon Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-6 flex items-center justify-between">
               <div>
                 <h2 className="text-xl font-bold text-gray-900">
-                  {editingId ? "Edit Coupon" : "Create Coupon"}
+                  Create Coupon
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
                   Enter the coupon details below.
@@ -642,9 +506,9 @@ export default function CouponsPage() {
                     required
                     type="number"
                     min="1"
-                    value={form.usage}
+                    value={form.usageLimit}
                     onChange={(e) =>
-                      setForm({ ...form, usage: e.target.value })
+                      setForm({ ...form, usageLimit: e.target.value })
                     }
                     placeholder="500"
                     className="w-full rounded-lg border border-gray-200 px-3 py-3 text-sm outline-none focus:border-red-400"
@@ -667,20 +531,31 @@ export default function CouponsPage() {
                 />
               </div>
 
+              {message && (
+                <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                  {message}
+                </p>
+              )}
+
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                This form is frontend-ready. Coupon creation will be enabled
+                after the backend API is provided.
+              </div>
+
               <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
                   className="rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50"
                 >
-                  Cancel
+                  Close
                 </button>
 
                 <button
                   type="submit"
                   className="rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
                 >
-                  {editingId ? "Save Changes" : "Create Coupon"}
+                  Validate Form
                 </button>
               </div>
             </form>

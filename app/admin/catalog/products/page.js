@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -12,207 +12,369 @@ import {
   IndianRupee,
   CheckCircle2,
   AlertTriangle,
-  ImagePlus,
   Eye,
+  RefreshCw,
+  Star,
 } from "lucide-react";
+import { apiRequest } from "@/lib/api";
 
-const initialProducts = [
-  {
-    id: 1,
-    name: "Oversized Cotton Tee",
-    sku: "STY-TEE-001",
-    category: "T-Shirts",
-    brand: "Nike",
-    price: 1499,
-    stock: 82,
-    status: "Active",
-    image: "https://placehold.co/100x100/f3f4f6/374151?text=Tee",
-  },
-  {
-    id: 2,
-    name: "Classic Denim Jacket",
-    sku: "STY-JKT-018",
-    category: "Jackets",
-    brand: "Zara",
-    price: 2899,
-    stock: 34,
-    status: "Active",
-    image: "https://placehold.co/100x100/dbeafe/1e40af?text=Jacket",
-  },
-  {
-    id: 3,
-    name: "Relaxed Fit Hoodie",
-    sku: "STY-HDY-024",
-    category: "Hoodies",
-    brand: "Adidas",
-    price: 1999,
-    stock: 4,
-    status: "Active",
-    image: "https://placehold.co/100x100/f3f4f6/374151?text=Hoodie",
-  },
-  {
-    id: 4,
-    name: "Straight Fit Jeans",
-    sku: "STY-JNS-032",
-    category: "Jeans",
-    brand: "Puma",
-    price: 1799,
-    stock: 0,
-    status: "Inactive",
-    image: "https://placehold.co/100x100/dbeafe/1e40af?text=Jeans",
-  },
-  {
-    id: 5,
-    name: "Minimal White Sneakers",
-    sku: "STY-SNK-041",
-    category: "Shoes",
-    brand: "Nike",
-    price: 3499,
-    stock: 21,
-    status: "Active",
-    image: "https://placehold.co/100x100/f3f4f6/374151?text=Shoes",
-  },
-  {
-    id: 6,
-    name: "Everyday Cotton Cap",
-    sku: "STY-CAP-012",
-    category: "Accessories",
-    brand: "Puma",
-    price: 599,
-    stock: 8,
-    status: "Active",
-    image: "https://placehold.co/100x100/fef3c7/92400e?text=Cap",
-  },
-];
+const PRODUCTS_API = "catalog/products/";
+const CATEGORIES_API = "catalog/categories/";
+const BRANDS_API = "catalog/brands/";
+const TAX_RATES_API = "catalog/tax-rates/";
+
+const inputClass =
+  "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-100";
 
 const emptyForm = {
   name: "",
   sku: "",
   category: "",
   brand: "",
-  price: "",
-  stock: "",
-  image: "",
-  status: "Active",
+  short_description: "",
+  description: "",
+  mrp: "",
+  selling_price: "",
+  tax_rate: "",
+  is_tax_inclusive: true,
+  is_active: true,
+  is_featured: false,
 };
 
 const formatPrice = (value) =>
-  `₹${Number(value || 0).toLocaleString("en-IN")}`;
+  `₹${Number(value || 0).toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  })}`;
+
+function getList(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.results)) return data.results;
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.data?.results)) return data.data.results;
+  return [];
+}
+
+function getErrorMessage(error) {
+  const data = error?.data;
+
+  if (typeof data === "string") return data;
+
+  if (data && typeof data === "object") {
+    return Object.entries(data)
+      .map(([key, value]) => {
+        const message = Array.isArray(value)
+          ? value.join(", ")
+          : typeof value === "string"
+            ? value
+            : JSON.stringify(value);
+
+        return `${key}: ${message}`;
+      })
+      .join(" | ");
+  }
+
+  return error?.message || "Something went wrong. Please try again.";
+}
+
+function getProductImage(product) {
+  return (
+    product?.primary_image?.image ||
+    product?.primary_image?.url ||
+    product?.images?.find((image) => image.is_primary)?.image ||
+    product?.images?.[0]?.image ||
+    ""
+  );
+}
+
+function getProductPrice(product) {
+  const pricing = product?.pricing;
+
+  if (pricing?.selling_price != null) {
+    return Number(pricing.selling_price);
+  }
+
+  if (product?.price_range?.min_price != null) {
+    return Number(product.price_range.min_price);
+  }
+
+  return 0;
+}
+
+function normalizeProduct(product) {
+  return {
+    ...product,
+    displayPrice: getProductPrice(product),
+    image: getProductImage(product),
+    categoryLabel:
+      product.category_name || product.category?.name || "—",
+    brandLabel: product.brand_name || product.brand?.name || "—",
+  };
+}
+
+function StatCard({ title, value, icon: Icon, color }) {
+  return (
+    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium text-gray-500">{title}</p>
+        <div className={`rounded-xl p-3 ${color}`}>
+          <Icon size={21} />
+        </div>
+      </div>
+      <h2 className="mt-4 text-2xl font-bold text-gray-900">{value}</h2>
+    </div>
+  );
+}
+
+function Field({ label, children }) {
+  return (
+    <div>
+      <label className="mb-2 block text-sm font-semibold text-gray-700">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
 
 export default function ProductsPage() {
-  const [products, setProducts] = useState(initialProducts);
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [brands, setBrands] = useState([]);
+  const [taxRates, setTaxRates] = useState([]);
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [stockFilter, setStockFilter] = useState("All");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
+
   const [form, setForm] = useState(emptyForm);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [updatingId, setUpdatingId] = useState(null);
+
+  const [error, setError] = useState("");
+  const [modalError, setModalError] = useState("");
+
+  const fetchProducts = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await apiRequest(
+        `${PRODUCTS_API}?page_size=100&ordering=-created_at&currency=INR`
+      );
+
+      setProducts(getList(response).map(normalizeProduct));
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const fetchDropdowns = useCallback(async () => {
+    const results = await Promise.allSettled([
+      apiRequest(`${CATEGORIES_API}?page_size=100&ordering=name`),
+      apiRequest(`${BRANDS_API}?page_size=100&ordering=name`),
+      apiRequest(`${TAX_RATES_API}?page_size=100&is_active=true`),
+    ]);
+
+    if (results[0].status === "fulfilled") {
+      setCategories(getList(results[0].value));
+    }
+
+    if (results[1].status === "fulfilled") {
+      setBrands(getList(results[1].value));
+    }
+
+    if (results[2].status === "fulfilled") {
+      setTaxRates(getList(results[2].value));
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchProducts();
+    fetchDropdowns();
+  }, [fetchProducts, fetchDropdowns]);
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
       const query = search.toLowerCase();
 
-      const matchesSearch =
-        product.name.toLowerCase().includes(query) ||
-        product.sku.toLowerCase().includes(query) ||
-        product.category.toLowerCase().includes(query) ||
-        product.brand.toLowerCase().includes(query);
+      const matchesSearch = [
+        product.name,
+        product.sku,
+        product.categoryLabel,
+        product.brandLabel,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
 
       const matchesStatus =
-        statusFilter === "All" || product.status === statusFilter;
+        statusFilter === "All" ||
+        (statusFilter === "Active" && product.is_active) ||
+        (statusFilter === "Inactive" && !product.is_active);
 
-      const matchesStock =
-        stockFilter === "All" ||
-        (stockFilter === "Low Stock" &&
-          product.stock > 0 &&
-          product.stock <= 10) ||
-        (stockFilter === "Out of Stock" && product.stock === 0) ||
-        (stockFilter === "In Stock" && product.stock > 10);
-
-      return matchesSearch && matchesStatus && matchesStock;
+      return matchesSearch && matchesStatus;
     });
-  }, [products, search, statusFilter, stockFilter]);
+  }, [products, search, statusFilter]);
 
-  const activeCount = products.filter(
-    (product) => product.status === "Active"
-  ).length;
-
-  const lowStockCount = products.filter(
-    (product) => product.stock > 0 && product.stock <= 10
-  ).length;
+  const activeCount = products.filter((p) => p.is_active).length;
+  const inactiveCount = products.length - activeCount;
+  const featuredCount = products.filter((p) => p.is_featured).length;
 
   const openAddModal = () => {
     setEditingProduct(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm });
+    setModalError("");
     setModalOpen(true);
   };
 
   const openEditModal = (product) => {
     setEditingProduct(product);
+    setModalError("");
+
     setForm({
-      name: product.name,
-      sku: product.sku,
-      category: product.category,
-      brand: product.brand,
-      price: String(product.price),
-      stock: String(product.stock),
-      image: product.image,
-      status: product.status,
+      name: product.name || "",
+      sku: product.sku || "",
+      category:
+        typeof product.category === "object"
+          ? product.category?.id || ""
+          : product.category || "",
+      brand:
+        typeof product.brand === "object"
+          ? product.brand?.id || ""
+          : product.brand || "",
+      short_description: product.short_description || "",
+      description: product.description || "",
+      mrp: String(product.pricing?.mrp ?? ""),
+      selling_price: String(product.pricing?.selling_price ?? ""),
+      tax_rate: product.pricing?.tax_rate || "",
+      is_tax_inclusive:
+        product.pricing?.is_tax_inclusive ?? true,
+      is_active: Boolean(product.is_active),
+      is_featured: Boolean(product.is_featured),
     });
+
     setModalOpen(true);
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    const sku = form.sku.trim();
-
-    const duplicate = products.some(
-      (product) =>
-        product.sku.toLowerCase() === sku.toLowerCase() &&
-        product.id !== editingProduct?.id
-    );
-
-    if (duplicate) {
-      alert("This SKU already exists.");
-      return;
-    }
-
-    const productData = {
-      ...form,
-      name: form.name.trim(),
-      sku,
-      price: Number(form.price),
-      stock: Number(form.stock),
-    };
-
-    if (editingProduct) {
-      setProducts((prev) =>
-        prev.map((product) =>
-          product.id === editingProduct.id
-            ? { ...product, ...productData }
-            : product
-        )
-      );
-    } else {
-      setProducts((prev) => [
-        ...prev,
-        { id: Date.now(), ...productData },
-      ]);
-    }
+  const closeModal = () => {
+    if (saving) return;
 
     setModalOpen(false);
     setEditingProduct(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm });
+    setModalError("");
   };
 
-  const handleDelete = (id) => {
-    if (!window.confirm("Are you sure you want to delete this product?")) {
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setModalError("");
+
+    if (!form.name.trim() || !form.sku.trim() || !form.category) {
+      setModalError("Please fill in the product name, SKU and category.");
       return;
     }
 
-    setProducts((prev) => prev.filter((product) => product.id !== id));
+    const hasPricing =
+      form.mrp !== "" || form.selling_price !== "";
+
+    if (hasPricing) {
+      const mrp = Number(form.mrp);
+      const sellingPrice = Number(form.selling_price);
+
+      if (
+        !Number.isFinite(mrp) ||
+        !Number.isFinite(sellingPrice) ||
+        mrp < 0 ||
+        sellingPrice < 0
+      ) {
+        setModalError("Please enter valid product prices.");
+        return;
+      }
+
+      if (sellingPrice > mrp) {
+        setModalError("Selling price cannot be greater than MRP.");
+        return;
+      }
+    }
+
+    const payload = {
+      name: form.name.trim(),
+      sku: form.sku.trim(),
+      category: form.category,
+      brand: form.brand || null,
+      short_description: form.short_description.trim(),
+      description: form.description.trim(),
+      is_active: Boolean(form.is_active),
+      is_featured: Boolean(form.is_featured),
+    };
+
+    if (hasPricing) {
+      payload.pricing = {
+        currency: "INR",
+        mrp: Number(form.mrp).toFixed(2),
+        selling_price: Number(form.selling_price).toFixed(2),
+        tax_rate: form.tax_rate || null,
+        is_tax_inclusive: Boolean(form.is_tax_inclusive),
+        is_active: true,
+      };
+    }
+
+    setSaving(true);
+
+    try {
+      if (editingProduct) {
+        await apiRequest(`${PRODUCTS_API}${editingProduct.id}/`, {
+          method: "PATCH",
+          body: payload,
+        });
+      } else {
+        await apiRequest(PRODUCTS_API, {
+          method: "POST",
+          body: payload,
+        });
+      }
+
+      closeModal();
+      await fetchProducts();
+    } catch (err) {
+      setModalError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleProductStatus = async (product) => {
+    const nextStatus = !product.is_active;
+
+    const confirmed = window.confirm(
+      nextStatus
+        ? `Activate "${product.name}"?`
+        : `Deactivate "${product.name}"?`
+    );
+
+    if (!confirmed) return;
+
+    setUpdatingId(product.id);
+    setError("");
+
+    try {
+      await apiRequest(`${PRODUCTS_API}${product.id}/`, {
+        method: "PATCH",
+        body: { is_active: nextStatus },
+      });
+
+      await fetchProducts();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setUpdatingId(null);
+    }
   };
 
   return (
@@ -227,75 +389,78 @@ export default function ProductsPage() {
             Products Management
           </h1>
           <p className="mt-2 text-sm text-gray-500">
-            Manage your product catalog, pricing and inventory.
+            Manage your product catalog, pricing and product visibility.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-red-700"
-        >
-          <Plus size={18} />
-          Add Product
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={fetchProducts}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          >
+            <RefreshCw
+              size={17}
+              className={loading ? "animate-spin" : ""}
+            />
+            Refresh
+          </button>
+
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-red-700"
+          >
+            <Plus size={18} />
+            Add Product
+          </button>
+        </div>
       </div>
 
-      {/* Notice */}
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        <strong>Preview mode:</strong> Products are sample records. Changes
-        currently remain in local frontend state and are not saved to the API.
-      </div>
+      {/* API Error */}
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <p className="font-semibold">Unable to load or update products.</p>
+          <p className="mt-1 break-words">{error}</p>
+          <button
+            onClick={fetchProducts}
+            className="mt-2 font-semibold underline"
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* Summary */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          {
-            title: "Total Products",
-            value: products.length,
-            icon: Package,
-            color: "bg-red-50 text-red-600",
-          },
-          {
-            title: "Active Products",
-            value: activeCount,
-            icon: CheckCircle2,
-            color: "bg-green-50 text-green-600",
-          },
-          {
-            title: "Low Stock",
-            value: lowStockCount,
-            icon: AlertTriangle,
-            color: "bg-amber-50 text-amber-600",
-          },
-          {
-            title: "Out of Stock",
-            value: products.filter((p) => p.stock === 0).length,
-            icon: Package,
-            color: "bg-blue-50 text-blue-600",
-          },
-        ].map((item) => {
-          const Icon = item.icon;
+        <StatCard
+          title="Total Products"
+          value={products.length}
+          icon={Package}
+          color="bg-red-50 text-red-600"
+        />
 
-          return (
-            <div
-              key={item.title}
-              className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-gray-500">
-                  {item.title}
-                </p>
-                <div className={`rounded-xl p-3 ${item.color}`}>
-                  <Icon size={21} />
-                </div>
-              </div>
-              <h2 className="mt-4 text-2xl font-bold text-gray-900">
-                {item.value}
-              </h2>
-            </div>
-          );
-        })}
+        <StatCard
+          title="Active Products"
+          value={activeCount}
+          icon={CheckCircle2}
+          color="bg-green-50 text-green-600"
+        />
+
+        <StatCard
+          title="Inactive Products"
+          value={inactiveCount}
+          icon={AlertTriangle}
+          color="bg-amber-50 text-amber-600"
+        />
+
+        <StatCard
+          title="Featured Products"
+          value={featuredCount}
+          icon={Star}
+          color="bg-blue-50 text-blue-600"
+        />
       </div>
 
       {/* Product Table */}
@@ -310,8 +475,8 @@ export default function ProductsPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="relative sm:col-span-1">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="relative">
               <Search
                 size={18}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -333,22 +498,11 @@ export default function ProductsPage() {
               <option value="Active">Active</option>
               <option value="Inactive">Inactive</option>
             </select>
-
-            <select
-              value={stockFilter}
-              onChange={(e) => setStockFilter(e.target.value)}
-              className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm text-gray-600 outline-none focus:border-red-400"
-            >
-              <option value="All">All Stock</option>
-              <option value="In Stock">In Stock</option>
-              <option value="Low Stock">Low Stock</option>
-              <option value="Out of Stock">Out of Stock</option>
-            </select>
           </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[950px] text-left">
+          <table className="w-full min-w-[900px] text-left">
             <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500">
               <tr>
                 <th className="px-5 py-4 font-semibold">Product</th>
@@ -356,118 +510,159 @@ export default function ProductsPage() {
                 <th className="px-5 py-4 font-semibold">Category</th>
                 <th className="px-5 py-4 font-semibold">Brand</th>
                 <th className="px-5 py-4 font-semibold">Price</th>
-                <th className="px-5 py-4 font-semibold">Stock</th>
+                <th className="px-5 py-4 font-semibold">Featured</th>
                 <th className="px-5 py-4 font-semibold">Status</th>
                 <th className="px-5 py-4 text-right font-semibold">Actions</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-gray-100">
-              {filteredProducts.map((product) => (
-                <tr key={product.id} className="transition hover:bg-gray-50">
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={product.image || "https://placehold.co/100x100?text=P"}
-                        alt={product.name}
-                        className="h-12 w-12 rounded-xl border border-gray-100 object-cover"
-                      />
-                      <span className="text-sm font-semibold text-gray-900">
-                        {product.name}
-                      </span>
-                    </div>
-                  </td>
-
-                  <td className="px-5 py-4 text-sm text-gray-500">
-                    {product.sku}
-                  </td>
-
-                  <td className="px-5 py-4 text-sm text-gray-600">
-                    {product.category}
-                  </td>
-
-                  <td className="px-5 py-4 text-sm text-gray-600">
-                    {product.brand}
-                  </td>
-
-                  <td className="px-5 py-4 text-sm font-semibold text-gray-900">
-                    {formatPrice(product.price)}
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <span
-                      className={`text-sm font-semibold ${
-                        product.stock === 0
-                          ? "text-red-600"
-                          : product.stock <= 10
-                            ? "text-amber-600"
-                            : "text-gray-700"
-                      }`}
-                    >
-                      {product.stock}
-                    </span>
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        product.status === "Active"
-                          ? "bg-green-50 text-green-700"
-                          : "bg-gray-100 text-gray-600"
-                      }`}
-                    >
-                      {product.status}
-                    </span>
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <div className="flex justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedProduct(product)}
-                        aria-label="View product"
-                        className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
-                      >
-                        <Eye size={17} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(product)}
-                        aria-label="Edit product"
-                        className="rounded-lg p-2 text-gray-500 hover:bg-blue-50 hover:text-blue-600"
-                      >
-                        <Pencil size={17} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(product.id)}
-                        aria-label="Delete product"
-                        className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 size={17} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredProducts.length === 0 && (
+              {loading ? (
                 <tr>
                   <td colSpan="8" className="px-5 py-14 text-center">
-                    <Package
-                      size={30}
-                      className="mx-auto mb-3 text-gray-300"
+                    <RefreshCw
+                      size={28}
+                      className="mx-auto animate-spin text-red-500"
                     />
-                    <p className="font-semibold text-gray-700">
-                      No products found
-                    </p>
-                    <p className="mt-1 text-sm text-gray-400">
-                      Try changing your filters or search.
+                    <p className="mt-3 text-sm text-gray-500">
+                      Loading products...
                     </p>
                   </td>
                 </tr>
+              ) : (
+                <>
+                  {filteredProducts.map((product) => (
+                    <tr
+                      key={product.id}
+                      className="transition hover:bg-gray-50"
+                    >
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          {product.image ? (
+                            <img
+                              src={product.image}
+                              alt={product.name}
+                              className="h-12 w-12 rounded-xl border border-gray-100 object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100 text-gray-400">
+                              <Package size={20} />
+                            </div>
+                          )}
+
+                          <span className="max-w-[220px] text-sm font-semibold text-gray-900">
+                            {product.name}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-gray-500">
+                        {product.sku}
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-gray-600">
+                        {product.categoryLabel}
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-gray-600">
+                        {product.brandLabel}
+                      </td>
+
+                      <td className="px-5 py-4 text-sm font-semibold text-gray-900">
+                        {product.displayPrice
+                          ? formatPrice(product.displayPrice)
+                          : "—"}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        {product.is_featured ? (
+                          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                            Featured
+                          </span>
+                        ) : (
+                          <span className="text-sm text-gray-400">—</span>
+                        )}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                            product.is_active
+                              ? "bg-green-50 text-green-700"
+                              : "bg-gray-100 text-gray-600"
+                          }`}
+                        >
+                          {product.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProduct(product)}
+                            aria-label="View product"
+                            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                          >
+                            <Eye size={17} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(product)}
+                            aria-label="Edit product"
+                            className="rounded-lg p-2 text-gray-500 hover:bg-blue-50 hover:text-blue-600"
+                          >
+                            <Pencil size={17} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => toggleProductStatus(product)}
+                            disabled={updatingId === product.id}
+                            aria-label={
+                              product.is_active
+                                ? "Deactivate product"
+                                : "Activate product"
+                            }
+                            title={
+                              product.is_active
+                                ? "Deactivate product"
+                                : "Activate product"
+                            }
+                            className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                          >
+                            {updatingId === product.id ? (
+                              <RefreshCw
+                                size={17}
+                                className="animate-spin"
+                              />
+                            ) : (
+                              <Trash2 size={17} />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+
+                  {filteredProducts.length === 0 && (
+                    <tr>
+                      <td colSpan="8" className="px-5 py-14 text-center">
+                        <Package
+                          size={30}
+                          className="mx-auto mb-3 text-gray-300"
+                        />
+                        <p className="font-semibold text-gray-700">
+                          No products found
+                        </p>
+                        <p className="mt-1 text-sm text-gray-400">
+                          Try changing your filters or search.
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
           </table>
@@ -478,7 +673,7 @@ export default function ProductsPage() {
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={() => setModalOpen(false)}
+          onClick={closeModal}
         >
           <div
             className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
@@ -496,184 +691,241 @@ export default function ProductsPage() {
 
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeModal}
+                disabled={saving}
                 className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
               >
                 <X size={20} />
               </button>
             </div>
 
+            {modalError && (
+              <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {modalError}
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">
-                  Product Name
-                </label>
+              <Field label="Product Name">
                 <input
                   required
+                  maxLength={255}
                   value={form.name}
                   onChange={(e) =>
                     setForm({ ...form, name: e.target.value })
                   }
-                  placeholder="e.g. Oversized Cotton Tee"
-                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
+                  placeholder="Enter product name"
+                  className={inputClass}
                 />
-              </div>
+              </Field>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    SKU
-                  </label>
+                <Field label="SKU">
                   <input
                     required
+                    maxLength={100}
                     value={form.sku}
                     onChange={(e) =>
                       setForm({ ...form, sku: e.target.value })
                     }
-                    placeholder="STY-TEE-001"
-                    className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
+                    placeholder="Enter product SKU"
+                    className={inputClass}
                   />
-                </div>
+                </Field>
 
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Brand
-                  </label>
+                <Field label="Brand">
                   <select
-                    required
                     value={form.brand}
                     onChange={(e) =>
                       setForm({ ...form, brand: e.target.value })
                     }
-                    className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
+                    className={inputClass}
                   >
-                    <option value="">Select Brand</option>
-                    <option value="Nike">Nike</option>
-                    <option value="Adidas">Adidas</option>
-                    <option value="Puma">Puma</option>
-                    <option value="Zara">Zara</option>
-                    <option value="H&M">H&M</option>
+                    <option value="">No Brand</option>
+                    {brands.map((brand) => (
+                      <option key={brand.id} value={brand.id}>
+                        {brand.name}
+                      </option>
+                    ))}
                   </select>
-                </div>
+                </Field>
               </div>
 
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">
-                  Category
-                </label>
+              <Field label="Category">
                 <select
                   required
                   value={form.category}
                   onChange={(e) =>
                     setForm({ ...form, category: e.target.value })
                   }
-                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
+                  className={inputClass}
                 >
                   <option value="">Select Category</option>
-                  <option value="T-Shirts">T-Shirts</option>
-                  <option value="Jeans">Jeans</option>
-                  <option value="Hoodies">Hoodies</option>
-                  <option value="Jackets">Jackets</option>
-                  <option value="Shoes">Shoes</option>
-                  <option value="Accessories">Accessories</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
                 </select>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Price (₹)
-                  </label>
-                  <input
-                    required
-                    min="0"
-                    type="number"
-                    value={form.price}
-                    onChange={(e) =>
-                      setForm({ ...form, price: e.target.value })
-                    }
-                    placeholder="1499"
-                    className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Stock Quantity
-                  </label>
-                  <input
-                    required
-                    min="0"
-                    type="number"
-                    value={form.stock}
-                    onChange={(e) =>
-                      setForm({ ...form, stock: e.target.value })
-                    }
-                    placeholder="50"
-                    className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">
-                  Product Image URL
-                </label>
-                <div className="relative">
-                  <ImagePlus
-                    size={18}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-                  />
-                  <input
-                    type="url"
-                    value={form.image}
-                    onChange={(e) =>
-                      setForm({ ...form, image: e.target.value })
-                    }
-                    placeholder="https://example.com/product.jpg"
-                    className="w-full rounded-xl border border-gray-200 py-3 pl-10 pr-4 text-sm outline-none focus:border-red-400"
-                  />
-                </div>
-
-                {form.image && (
-                  <img
-                    src={form.image}
-                    alt="Product preview"
-                    className="mt-3 h-20 w-20 rounded-xl border border-gray-200 object-cover"
-                  />
+                {categories.length === 0 && (
+                  <p className="mt-1 text-xs text-amber-600">
+                    No categories loaded. Check category API permissions.
+                  </p>
                 )}
+              </Field>
+
+              <Field label="Short Description">
+                <input
+                  value={form.short_description}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      short_description: e.target.value,
+                    })
+                  }
+                  placeholder="Brief product summary"
+                  className={inputClass}
+                />
+              </Field>
+
+              <Field label="Full Description">
+                <textarea
+                  rows={3}
+                  value={form.description}
+                  onChange={(e) =>
+                    setForm({ ...form, description: e.target.value })
+                  }
+                  placeholder="Enter product details and specifications"
+                  className={inputClass}
+                />
+              </Field>
+
+              <div className="border-t border-gray-100 pt-4">
+                <h3 className="mb-3 text-sm font-bold text-gray-900">
+                  Product Pricing
+                </h3>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Field label="MRP (₹)">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.mrp}
+                      onChange={(e) =>
+                        setForm({ ...form, mrp: e.target.value })
+                      }
+                      placeholder="1499"
+                      className={inputClass}
+                    />
+                  </Field>
+
+                  <Field label="Selling Price (₹)">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.selling_price}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          selling_price: e.target.value,
+                        })
+                      }
+                      placeholder="1299"
+                      className={inputClass}
+                    />
+                  </Field>
+                </div>
+
+                <div className="mt-4">
+                  <Field label="Tax Rate">
+                    <select
+                      value={form.tax_rate}
+                      onChange={(e) =>
+                        setForm({ ...form, tax_rate: e.target.value })
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">No Tax Rate Selected</option>
+                      {taxRates.map((rate) => (
+                        <option key={rate.id} value={rate.id}>
+                          {rate.name} ({rate.rate_percentage}%)
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+
+                <label className="mt-4 flex items-center gap-3 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={form.is_tax_inclusive}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        is_tax_inclusive: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 accent-red-600"
+                  />
+                  Selling price includes tax
+                </label>
               </div>
 
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">
-                  Status
+              <div className="border-t border-gray-100 pt-4">
+                <h3 className="mb-3 text-sm font-bold text-gray-900">
+                  Product Visibility
+                </h3>
+
+                <label className="flex items-center gap-3 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={form.is_active}
+                    onChange={(e) =>
+                      setForm({ ...form, is_active: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-red-600"
+                  />
+                  Active product
                 </label>
-                <select
-                  value={form.status}
-                  onChange={(e) =>
-                    setForm({ ...form, status: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
-                >
-                  <option value="Active">Active</option>
-                  <option value="Inactive">Inactive</option>
-                </select>
+
+                <label className="mt-3 flex items-center gap-3 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={form.is_featured}
+                    onChange={(e) =>
+                      setForm({ ...form, is_featured: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-red-600"
+                  />
+                  Featured product
+                </label>
               </div>
 
               <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+                  onClick={closeModal}
+                  disabled={saving}
+                  className="rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
                 >
                   Cancel
                 </button>
 
                 <button
                   type="submit"
-                  className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                 >
-                  {editingProduct ? "Save Changes" : "Create Product"}
+                  {saving && (
+                    <RefreshCw size={15} className="animate-spin" />
+                  )}
+                  {saving
+                    ? "Saving..."
+                    : editingProduct
+                      ? "Save Changes"
+                      : "Create Product"}
                 </button>
               </div>
             </form>
@@ -704,11 +956,17 @@ export default function ProductsPage() {
               </button>
             </div>
 
-            <img
-              src={selectedProduct.image}
-              alt={selectedProduct.name}
-              className="mx-auto h-36 w-36 rounded-2xl border border-gray-100 object-cover"
-            />
+            {selectedProduct.image ? (
+              <img
+                src={selectedProduct.image}
+                alt={selectedProduct.name}
+                className="mx-auto h-36 w-36 rounded-2xl border border-gray-100 object-cover"
+              />
+            ) : (
+              <div className="mx-auto flex h-36 w-36 items-center justify-center rounded-2xl bg-gray-100 text-gray-400">
+                <Package size={40} />
+              </div>
+            )}
 
             <h3 className="mt-4 text-center text-lg font-bold text-gray-900">
               {selectedProduct.name}
@@ -720,18 +978,26 @@ export default function ProductsPage() {
 
             <div className="mt-5 space-y-3">
               {[
-                ["Category", selectedProduct.category],
-                ["Brand", selectedProduct.brand],
-                ["Price", formatPrice(selectedProduct.price)],
-                ["Stock", selectedProduct.stock],
-                ["Status", selectedProduct.status],
+                ["Category", selectedProduct.categoryLabel],
+                ["Brand", selectedProduct.brandLabel],
+                ["Price", formatPrice(selectedProduct.displayPrice)],
+                [
+                  "Featured",
+                  selectedProduct.is_featured ? "Yes" : "No",
+                ],
+                [
+                  "Status",
+                  selectedProduct.is_active ? "Active" : "Inactive",
+                ],
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className="flex justify-between border-b border-gray-100 pb-3 text-sm"
+                  className="flex justify-between gap-4 border-b border-gray-100 pb-3 text-sm"
                 >
                   <span className="text-gray-500">{label}</span>
-                  <span className="font-semibold text-gray-900">{value}</span>
+                  <span className="text-right font-semibold text-gray-900">
+                    {value}
+                  </span>
                 </div>
               ))}
             </div>

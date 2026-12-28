@@ -1,186 +1,195 @@
-
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Search,
   Package,
   CheckCircle2,
   Clock,
-  XCircle,
-  AlertTriangle,
+  ShieldAlert,
   Eye,
   Check,
   X,
-  Trash2,
-  Pencil,
   Filter,
-  Download,
-  Plus,
-  MoreHorizontal,
+  RefreshCw,
 } from "lucide-react";
+import { apiRequest } from "@/lib/api";
 
-const initialProducts = [
-  {
-    id: "PRD-001",
-    name: "Premium Oversized T-Shirt",
-    vendor: "Urban Threads",
-    category: "Clothing",
-    price: 899,
-    stock: 45,
-    status: "Active",
-    initials: "OT",
-  },
-  {
-    id: "PRD-002",
-    name: "Classic Cotton Shirt",
-    vendor: "Style Avenue",
-    category: "Clothing",
-    price: 1299,
-    stock: 28,
-    status: "Pending",
-    initials: "CS",
-  },
-  {
-    id: "PRD-003",
-    name: "Wireless Headphones",
-    vendor: "Tech Zone",
-    category: "Electronics",
-    price: 2499,
-    stock: 12,
-    status: "Active",
-    initials: "WH",
-  },
-  {
-    id: "PRD-004",
-    name: "Minimal Wall Clock",
-    vendor: "Home Essentials",
-    category: "Home & Living",
-    price: 699,
-    stock: 0,
-    status: "Out of Stock",
-    initials: "WC",
-  },
-  {
-    id: "PRD-005",
-    name: "Graphic Printed Hoodie",
-    vendor: "Fashion Hub",
-    category: "Clothing",
-    price: 1599,
-    stock: 18,
-    status: "Rejected",
-    initials: "GH",
-  },
-  {
-    id: "PRD-006",
-    name: "Smart Fitness Watch",
-    vendor: "Tech Zone",
-    category: "Electronics",
-    price: 3499,
-    stock: 32,
-    status: "Active",
-    initials: "FW",
-  },
-  {
-    id: "PRD-007",
-    name: "Everyday Casual Sneakers",
-    vendor: "Urban Threads",
-    category: "Footwear",
-    price: 1999,
-    stock: 8,
-    status: "Pending",
-    initials: "SN",
-  },
-];
+const pretty = (value) =>
+  String(value || "—")
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 
-const statusStyles = {
-  Active: "bg-green-50 text-green-700",
-  Pending: "bg-orange-50 text-orange-700",
-  Rejected: "bg-red-50 text-red-600",
-  "Out of Stock": "bg-gray-100 text-gray-600",
+const styles = {
+  APPROVED: "bg-green-50 text-green-700",
+  ACTIVE: "bg-green-50 text-green-700",
+  PENDING: "bg-orange-50 text-orange-700",
+  PENDING_REVIEW: "bg-orange-50 text-orange-700",
+  REJECTED: "bg-red-50 text-red-600",
+  SUSPENDED: "bg-red-50 text-red-600",
 };
 
+const err = (e) => e?.message || "Something went wrong.";
+
 export default function ProductsPage() {
-  const [products, setProducts] = useState(initialProducts);
-  const [activeTab, setActiveTab] = useState("All Products");
+  const [offers, setOffers] = useState([]);
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("All Categories");
+  const [status, setStatus] = useState("All");
 
-  const counts = {
-    all: products.length,
-    active: products.filter((p) => p.status === "Active").length,
-    pending: products.filter((p) => p.status === "Pending").length,
-    rejected: products.filter((p) => p.status === "Rejected").length,
-    outOfStock: products.filter((p) => p.status === "Out of Stock").length,
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [reason, setReason] = useState("");
+  const [detail, setDetail] = useState(null);
+
+  // Fetch vendor offers
+  const load = async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const data = await apiRequest("/admin/offers/");
+
+      setOffers(Array.isArray(data) ? data : []);
+    } catch (e) {
+      setError(err(e));
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const categories = [
-    "All Categories",
-    ...new Set(products.map((p) => p.category)),
-  ];
+  useEffect(() => {
+    load();
+  }, []);
 
-  const filteredProducts = useMemo(() => {
-    return products.filter((product) => {
-      const matchesTab =
-        activeTab === "All Products" || product.status === activeTab;
+  // Search and filtering
+  const filtered = useMemo(
+    () =>
+      offers.filter(
+        (offer) =>
+          (status === "All" ||
+            String(offer.status || "").toUpperCase() === status) &&
+          `${offer.offer_id || ""} ${offer.product_id || ""} ${
+            offer.vendor_id || ""
+          } ${offer.seller_sku || ""}`
+            .toLowerCase()
+            .includes(search.toLowerCase())
+      ),
+    [offers, status, search]
+  );
 
-      const term = search.toLowerCase();
+  // Statistics
+  const pending = offers.filter((offer) =>
+    ["PENDING", "PENDING_REVIEW", "SUBMITTED"].includes(
+      String(offer.status || "").toUpperCase()
+    )
+  ).length;
 
-      const matchesSearch =
-        product.name.toLowerCase().includes(term) ||
-        product.vendor.toLowerCase().includes(term) ||
-        product.id.toLowerCase().includes(term);
+  const approved = offers.filter((offer) =>
+    ["APPROVED", "ACTIVE"].includes(
+      String(offer.status || "").toUpperCase()
+    )
+  ).length;
 
-      const matchesCategory =
-        category === "All Categories" || product.category === category;
+  const suspended = offers.filter(
+    (offer) => offer.admin_suspended
+  ).length;
 
-      return matchesTab && matchesSearch && matchesCategory;
-    });
-  }, [products, activeTab, search, category]);
-
-  const updateStatus = (id, status) => {
-    setProducts((prev) =>
-      prev.map((product) =>
-        product.id === id ? { ...product, status } : product
+  // Approve offer
+  const approve = async (offer) => {
+    if (
+      !confirm(
+        "Approve this vendor offer? Approval does not automatically publish it."
       )
-    );
+    ) {
+      return;
+    }
+
+    setBusy(offer.offer_id);
+    setError("");
+
+    try {
+      await apiRequest(
+        `/admin/offers/${offer.offer_id}/approve/`,
+        {
+          method: "POST",
+          body: {},
+        }
+      );
+
+      await load();
+    } catch (e) {
+      setError(err(e));
+    } finally {
+      setBusy("");
+    }
   };
 
-  const deleteProduct = (id) => {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this product?"
-    );
+  // Reject offer
+  const reject = async (e) => {
+    e.preventDefault();
 
-    if (!confirmed) return;
+    if (!rejectTarget || !reason.trim()) {
+      return;
+    }
 
-    setProducts((prev) => prev.filter((product) => product.id !== id));
+    setBusy(rejectTarget.offer_id);
+    setError("");
+
+    try {
+      await apiRequest(
+        `/admin/offers/${rejectTarget.offer_id}/reject/`,
+        {
+          method: "POST",
+          body: {
+            rejection_reason: reason.trim(),
+          },
+        }
+      );
+
+      setRejectTarget(null);
+      setReason("");
+
+      await load();
+    } catch (e) {
+      setError(err(e));
+    } finally {
+      setBusy("");
+    }
   };
 
-  const stats = [
-    {
-      title: "Total Products",
-      value: counts.all,
-      icon: Package,
-      color: "bg-red-50 text-red-600",
-    },
-    {
-      title: "Active Products",
-      value: counts.active,
-      icon: CheckCircle2,
-      color: "bg-green-50 text-green-600",
-    },
-    {
-      title: "Pending Approval",
-      value: counts.pending,
-      icon: Clock,
-      color: "bg-orange-50 text-orange-600",
-    },
-    {
-      title: "Rejected Products",
-      value: counts.rejected,
-      icon: XCircle,
-      color: "bg-red-50 text-red-600",
-    },
+  // View offer details
+  const view = async (offer) => {
+    setBusy(offer.offer_id);
+
+    try {
+      const data = await apiRequest(
+        `/admin/offers/${offer.offer_id}/`
+      );
+
+      setDetail(data);
+    } catch (e) {
+      setError(err(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const tabs = [
+    ["All", offers.length],
+    ["PENDING", pending],
+    ["APPROVED", approved],
+    [
+      "REJECTED",
+      offers.filter(
+        (offer) =>
+          String(offer.status || "").toUpperCase() === "REJECTED"
+      ).length,
+    ],
+    ["SUSPENDED", suspended],
   ];
 
   return (
@@ -191,261 +200,285 @@ export default function ProductsPage() {
           <h1 className="text-2xl font-bold text-gray-900">
             Products Management
           </h1>
+
           <p className="mt-1 text-sm text-gray-500">
-            Manage, review and monitor marketplace products.
+            Review and monitor vendor offers across the marketplace.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">
-            <Download size={17} />
-            Export
-          </button>
+        <button
+          onClick={load}
+          className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm"
+        >
+          <RefreshCw size={17} />
+          Refresh
+        </button>
+      </div>
 
-          <button className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700">
-            <Plus size={17} />
-            Add Product
-          </button>
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
         </div>
+      )}
+
+      <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+        <p className="text-sm font-semibold text-blue-800">
+          Vendor offer moderation
+        </p>
+
+        <p className="mt-1 text-xs text-blue-700">
+          This page uses the Admin Offers API. Product master records
+          and vendor offers are separate. Approving an offer does not
+          automatically publish it.
+        </p>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
+        {[
+          [
+            "Total Offers",
+            offers.length,
+            Package,
+            "bg-red-50 text-red-600",
+          ],
+          [
+            "Pending Review",
+            pending,
+            Clock,
+            "bg-orange-50 text-orange-600",
+          ],
+          [
+            "Approved",
+            approved,
+            CheckCircle2,
+            "bg-green-50 text-green-600",
+          ],
+          [
+            "Admin Suspended",
+            suspended,
+            ShieldAlert,
+            "bg-red-50 text-red-600",
+          ],
+        ].map(([title, value, Icon, color]) => (
+          <div
+            key={title}
+            className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-gray-500">{title}</p>
 
-          return (
-            <div
-              key={stat.title}
-              className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-gray-500">{stat.title}</p>
-                <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${stat.color}`}
-                >
-                  <Icon size={20} />
-                </div>
+              <div
+                className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}
+              >
+                <Icon size={20} />
               </div>
-
-              <h2 className="mt-4 text-3xl font-bold text-gray-900">
-                {stat.value}
-              </h2>
             </div>
-          );
-        })}
+
+            <h2 className="mt-4 text-3xl font-bold">
+              {loading ? "—" : value}
+            </h2>
+          </div>
+        ))}
       </div>
 
-      {/* Product Table */}
+      {/* Offers Table */}
       <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         <div className="border-b border-gray-100 p-6">
-          <h2 className="text-lg font-semibold text-gray-900">
-            All Products
+          <h2 className="text-lg font-semibold">
+            Vendor Offers
           </h2>
+
           <p className="mt-1 text-sm text-gray-400">
-            Review and manage products listed by marketplace vendors.
+            Review submissions and manage offer moderation status.
           </p>
 
-          {/* Search and Filters */}
+          {/* Search and Filter */}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 focus-within:border-red-300 sm:max-w-sm">
+            <div className="flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 sm:max-w-sm">
               <Search size={18} className="text-gray-400" />
+
               <input
-                type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search product or vendor..."
-                className="w-full text-sm text-gray-700 outline-none"
+                placeholder="Search offer, product, vendor or SKU..."
+                className="w-full text-sm outline-none"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5">
-                <Filter size={16} className="text-gray-400" />
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="bg-transparent text-sm text-gray-600 outline-none"
-                >
-                  {categories.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="flex items-center gap-2 rounded-lg border px-3 py-2.5">
+              <Filter size={16} />
+
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="bg-transparent text-sm outline-none"
+              >
+                <option value="All">All statuses</option>
+
+                {[
+                  "PENDING",
+                  "APPROVED",
+                  "REJECTED",
+                  "SUSPENDED",
+                ].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
             </div>
           </div>
 
           {/* Tabs */}
-          <div className="mt-7 flex gap-6 overflow-x-auto border-b border-gray-100">
-            {[
-              "All Products",
-              "Active",
-              "Pending",
-              "Rejected",
-              "Out of Stock",
-            ].map((tab) => (
+          <div className="mt-7 flex gap-6 overflow-x-auto border-b">
+            {tabs.map(([tab, count]) => (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium transition ${
-                  activeTab === tab
+                onClick={() => setStatus(tab)}
+                className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium ${
+                  status === tab
                     ? "border-red-600 text-red-600"
-                    : "border-transparent text-gray-500 hover:text-gray-800"
+                    : "border-transparent text-gray-500"
                 }`}
               >
-                {tab}
-                <span className="ml-2 text-xs text-gray-400">
-                  {tab === "All Products"
-                    ? counts.all
-                    : tab === "Active"
-                      ? counts.active
-                      : tab === "Pending"
-                        ? counts.pending
-                        : tab === "Rejected"
-                          ? counts.rejected
-                          : counts.outOfStock}
+                {tab === "All" ? "All Offers" : pretty(tab)}
+
+                <span className="ml-1 text-xs text-gray-400">
+                  {count}
                 </span>
               </button>
             ))}
           </div>
         </div>
 
-        {/* Table */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[950px] text-left">
+          <table className="w-full min-w-[1050px] text-left">
             <thead className="bg-gray-50">
               <tr className="text-xs text-gray-500">
-                <th className="px-6 py-4 font-medium">Product</th>
-                <th className="px-6 py-4 font-medium">Vendor</th>
-                <th className="px-6 py-4 font-medium">Category</th>
-                <th className="px-6 py-4 font-medium">Price</th>
-                <th className="px-6 py-4 font-medium">Stock</th>
-                <th className="px-6 py-4 font-medium">Status</th>
-                <th className="px-6 py-4 font-medium">Actions</th>
+                {[
+                  "Offer ID",
+                  "Product ID",
+                  "Vendor ID",
+                  "Seller SKU",
+                  "Status",
+                  "Seller Disabled",
+                  "Admin Suspended",
+                  "Actions",
+                ].map((heading) => (
+                  <th
+                    key={heading}
+                    className="px-6 py-4 font-medium"
+                  >
+                    {heading}
+                  </th>
+                ))}
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-gray-100">
-              {filteredProducts.map((product) => (
-                <tr key={product.id} className="transition hover:bg-gray-50">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-sm font-semibold text-red-600">
-                        {product.initials}
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-800">
-                          {product.name}
-                        </p>
-                        <p className="mt-1 text-xs text-gray-400">
-                          {product.id}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-
-                  <td className="px-6 py-4 text-sm text-gray-700">
-                    {product.vendor}
-                  </td>
-
-                  <td className="px-6 py-4 text-sm text-gray-600">
-                    {product.category}
-                  </td>
-
-                  <td className="px-6 py-4 text-sm font-semibold text-gray-800">
-                    ₹{product.price.toLocaleString("en-IN")}
-                  </td>
-
-                  <td className="px-6 py-4">
-                    <span
-                      className={`text-sm font-medium ${
-                        product.stock === 0
-                          ? "text-red-600"
-                          : product.stock <= 10
-                            ? "text-orange-600"
-                            : "text-gray-700"
-                      }`}
-                    >
-                      {product.stock} units
-                    </span>
-                  </td>
-
-                  <td className="px-6 py-4">
-                    <span
-                      className={`rounded-full px-3 py-1.5 text-xs font-medium ${statusStyles[product.status]}`}
-                    >
-                      {product.status}
-                    </span>
-                  </td>
-
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-1">
-                      <button
-                        title="View product"
-                        className="rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Eye size={17} />
-                      </button>
-
-                      <button
-                        title="Edit product"
-                        className="rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Pencil size={16} />
-                      </button>
-
-                      {product.status === "Pending" && (
-                        <>
-                          <button
-                            title="Approve product"
-                            onClick={() =>
-                              updateStatus(product.id, "Active")
-                            }
-                            className="rounded-lg p-2 text-green-600 hover:bg-green-50"
-                          >
-                            <Check size={17} />
-                          </button>
-
-                          <button
-                            title="Reject product"
-                            onClick={() =>
-                              updateStatus(product.id, "Rejected")
-                            }
-                            className="rounded-lg p-2 text-red-500 hover:bg-red-50"
-                          >
-                            <X size={17} />
-                          </button>
-                        </>
-                      )}
-
-                      <button
-                        title="Delete product"
-                        onClick={() => deleteProduct(product.id)}
-                        className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-
-                      <button
-                        title="More options"
-                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
-                      >
-                        <MoreHorizontal size={17} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredProducts.length === 0 && (
+            <tbody className="divide-y">
+              {loading ? (
                 <tr>
                   <td
-                    colSpan="7"
+                    colSpan={8}
                     className="py-12 text-center text-sm text-gray-400"
                   >
-                    No products found.
+                    Loading offers...
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((offer) => (
+                  <tr
+                    key={offer.offer_id}
+                    className="hover:bg-gray-50"
+                  >
+                    <td className="px-6 py-4 text-xs font-semibold">
+                      {offer.offer_id}
+                    </td>
+
+                    <td className="px-6 py-4 text-xs">
+                      {offer.product_id}
+                    </td>
+
+                    <td className="px-6 py-4 text-xs">
+                      {offer.vendor_id}
+                    </td>
+
+                    <td className="px-6 py-4 text-sm">
+                      {offer.seller_sku || "—"}
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <span
+                        className={`rounded-full px-3 py-1.5 text-xs ${
+                          styles[
+                            String(offer.status || "").toUpperCase()
+                          ] || "bg-gray-100 text-gray-600"
+                        }`}
+                      >
+                        {pretty(offer.status)}
+                      </span>
+                    </td>
+
+                    <td className="px-6 py-4 text-sm">
+                      {offer.seller_disabled ? "Yes" : "No"}
+                    </td>
+
+                    <td className="px-6 py-4 text-sm">
+                      {offer.admin_suspended ? "Yes" : "No"}
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => view(offer)}
+                          title="View offer"
+                          className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Eye size={17} />
+                        </button>
+
+                        {[
+                          "PENDING",
+                          "PENDING_REVIEW",
+                          "SUBMITTED",
+                        ].includes(
+                          String(offer.status || "").toUpperCase()
+                        ) && (
+                          <>
+                            <button
+                              disabled={busy === offer.offer_id}
+                              onClick={() => approve(offer)}
+                              title="Approve"
+                              className="rounded-lg p-2 text-green-600 hover:bg-green-50"
+                            >
+                              <Check size={17} />
+                            </button>
+
+                            <button
+                              disabled={busy === offer.offer_id}
+                              onClick={() => {
+                                setRejectTarget(offer);
+                                setReason("");
+                              }}
+                              title="Reject"
+                              className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                            >
+                              <X size={17} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+
+              {!loading && filtered.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="py-12 text-center text-sm text-gray-400"
+                  >
+                    No vendor offers found.
                   </td>
                 </tr>
               )}
@@ -453,14 +486,113 @@ export default function ProductsPage() {
           </table>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4">
+        <div className="border-t border-gray-100 px-6 py-4">
           <p className="text-xs text-gray-400">
-            Showing {filteredProducts.length} of {products.length} products
+            Showing {filtered.length} of {offers.length} offers
           </p>
-          <p className="text-xs text-gray-400">Demo data</p>
         </div>
       </div>
+
+      {/* Reject Modal */}
+      {rejectTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <form
+            onSubmit={reject}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold">
+                Reject Vendor Offer
+              </h3>
+
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-500">
+              {rejectTarget.offer_id}
+            </p>
+
+            <label className="block text-sm font-medium">
+              Rejection reason (required)
+            </label>
+
+            <textarea
+              required
+              maxLength={255}
+              rows={4}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full rounded-xl border p-3 text-sm"
+              placeholder="Explain why this offer is being rejected..."
+            />
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+                className="rounded-xl border px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+
+              <button
+                disabled={busy === rejectTarget.offer_id}
+                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Offer Details Modal */}
+      {detail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold">
+                Offer Details
+              </h3>
+
+              <button onClick={() => setDetail(null)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {Object.entries(detail).map(([key, value]) => (
+                <div
+                  key={key}
+                  className="rounded-xl bg-gray-50 p-3"
+                >
+                  <p className="text-xs text-gray-500">
+                    {pretty(key)}
+                  </p>
+
+                  <p className="mt-1 break-words text-sm font-medium">
+                    {typeof value === "object"
+                      ? JSON.stringify(value)
+                      : String(value ?? "—")}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => setDetail(null)}
+              className="mt-5 w-full rounded-xl bg-gray-100 py-2.5 text-sm font-semibold"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

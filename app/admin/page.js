@@ -1,14 +1,13 @@
 
 "use client";
 
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ShoppingBag,
   IndianRupee,
   Users,
   Package,
-  ArrowUpRight,
-  ArrowDownRight,
-  MoreHorizontal,
   Download,
   CalendarDays,
   TrendingUp,
@@ -17,68 +16,83 @@ import {
   CheckCircle2,
   Truck,
   XCircle,
+  RefreshCw,
 } from "lucide-react";
 
 import StatsCard from "../../components/admin/StatsCard";
+import { apiRequest } from "../../lib/api";
 
-const revenueData = [
-  { day: "Mon", value: 42 },
-  { day: "Tue", value: 58 },
-  { day: "Wed", value: 48 },
-  { day: "Thu", value: 75 },
-  { day: "Fri", value: 62 },
-  { day: "Sat", value: 88 },
-  { day: "Sun", value: 70 },
-];
+const getList = (response) => {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.results)) return response.results;
+  if (Array.isArray(response?.data?.results)) return response.data.results;
+  if (Array.isArray(response?.data)) return response.data;
+  return [];
+};
 
-const orders = [
-  {
-    id: "#STY-1048",
-    customer: "Aarav Sharma",
-    product: "Oversized Cotton Tee",
-    amount: "₹1,499",
-    status: "Delivered",
-  },
-  {
-    id: "#STY-1047",
-    customer: "Priya Verma",
-    product: "Classic Denim Jacket",
-    amount: "₹2,899",
-    status: "Processing",
-  },
-  {
-    id: "#STY-1046",
-    customer: "Rohan Singh",
-    product: "Relaxed Fit Hoodie",
-    amount: "₹1,999",
-    status: "Shipped",
-  },
-  {
-    id: "#STY-1045",
-    customer: "Ananya Gupta",
-    product: "Minimal White Sneakers",
-    amount: "₹3,499",
-    status: "Pending",
-  },
-];
+const getTotal = (response) => {
+  if (typeof response?.count === "number") return response.count;
+  if (typeof response?.data?.count === "number") return response.data.count;
+  return getList(response).length;
+};
 
-const products = [
-  { name: "Oversized Cotton Tee", category: "T-Shirts", sold: 248, stock: 82 },
-  { name: "Classic Denim Jacket", category: "Jackets", sold: 186, stock: 34 },
-  { name: "Relaxed Fit Hoodie", category: "Hoodies", sold: 154, stock: 12 },
-];
+const formatCurrency = (value) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(Number(value) || 0);
 
-const lowStock = [
-  { name: "Relaxed Fit Hoodie", sku: "STY-HD-024", stock: 4 },
-  { name: "Classic Denim Jacket", sku: "STY-JK-018", stock: 7 },
-  { name: "Cargo Pants", sku: "STY-CP-032", stock: 9 },
-];
+const getOrderId = (order) =>
+  order.order_number || order.order_id || order.id || "—";
 
-const statusStyles = {
-  Delivered: "bg-green-50 text-green-700",
-  Processing: "bg-blue-50 text-blue-700",
-  Shipped: "bg-purple-50 text-purple-700",
-  Pending: "bg-amber-50 text-amber-700",
+const getCustomerName = (order) => {
+  const customer = order.customer_detail || order.customer || {};
+
+  if (typeof customer === "string") return customer;
+
+  return (
+    customer.name ||
+    [customer.first_name, customer.last_name].filter(Boolean).join(" ") ||
+    customer.email ||
+    order.customer_name ||
+    order.customer_email ||
+    "—"
+  );
+};
+
+const getOrderAmount = (order) =>
+  order.grand_total ??
+  order.total_amount ??
+  order.total ??
+  order.amount ??
+  null;
+
+const getOrderStatus = (order) =>
+  order.status || order.order_status || "Unknown";
+
+const getProductName = (product) =>
+  product.name || product.title || "Untitled product";
+
+const getCategoryName = (product) => {
+  const category = product.category;
+
+  if (typeof category === "string") return category;
+
+  return category?.name || product.category_name || "Uncategorized";
+};
+
+const getInventoryProduct = (item) => {
+  const product = item.product_detail || item.product || {};
+
+  if (typeof product === "string") {
+    return { name: item.product_name || "Product", sku: item.sku || "—" };
+  }
+
+  return {
+    name: product.name || item.product_name || "Product",
+    sku: product.sku || item.sku || "—",
+  };
 };
 
 function SectionHeading({ title, subtitle, action }) {
@@ -95,341 +109,601 @@ function SectionHeading({ title, subtitle, action }) {
   );
 }
 
+function StatusBadge({ status }) {
+  const normalized = String(status || "").toLowerCase();
+
+  const styles = {
+    delivered: "bg-green-50 text-green-700",
+    completed: "bg-green-50 text-green-700",
+    processing: "bg-blue-50 text-blue-700",
+    shipped: "bg-purple-50 text-purple-700",
+    pending: "bg-amber-50 text-amber-700",
+    confirmed: "bg-blue-50 text-blue-700",
+    cancelled: "bg-red-50 text-red-700",
+    refunded: "bg-gray-100 text-gray-700",
+  };
+
+  return (
+    <span
+      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+        styles[normalized] || "bg-gray-100 text-gray-600"
+      }`}
+    >
+      {status || "Unknown"}
+    </span>
+  );
+}
+
+function EmptyState({ message }) {
+  return (
+    <div className="py-10 text-center">
+      <Package size={30} className="mx-auto text-gray-300" />
+      <p className="mt-3 text-sm text-gray-500">{message}</p>
+    </div>
+  );
+}
+
+function UnavailableState({ message = "No API available for this data yet." }) {
+  return (
+    <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-gray-200 px-4 text-center">
+      <p className="max-w-sm text-sm text-gray-400">{message}</p>
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
+  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [lowStock, setLowStock] = useState([]);
+
+  const [productCount, setProductCount] = useState(null);
+  const [orderCount, setOrderCount] = useState(null);
+  const [lowStockCount, setLowStockCount] = useState(null);
+
+  const [loading, setLoading] = useState(true);
+  const [errors, setErrors] = useState({
+    products: "",
+    orders: "",
+    inventory: "",
+  });
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+
+    setErrors({
+      products: "",
+      orders: "",
+      inventory: "",
+    });
+
+    const requests = await Promise.allSettled([
+      apiRequest("catalog/products/?page_size=100", {
+        authenticated: true,
+      }),
+      apiRequest("orders/admin/?page_size=100&ordering=-placed_at", {
+        authenticated: true,
+      }),
+      apiRequest("inventory/low-stock/?page_size=100", {
+        authenticated: true,
+      }),
+    ]);
+
+    const [productResult, orderResult, inventoryResult] = requests;
+
+    if (productResult.status === "fulfilled") {
+      const response = productResult.value;
+      setProducts(getList(response));
+      setProductCount(getTotal(response));
+    } else {
+      setProducts([]);
+      setProductCount(null);
+      setErrors((previous) => ({
+        ...previous,
+        products: productResult.reason?.message || "Unable to load products.",
+      }));
+    }
+
+    if (orderResult.status === "fulfilled") {
+      const response = orderResult.value;
+      setOrders(getList(response));
+      setOrderCount(getTotal(response));
+    } else {
+      setOrders([]);
+      setOrderCount(null);
+      setErrors((previous) => ({
+        ...previous,
+        orders: orderResult.reason?.message || "Unable to load orders.",
+      }));
+    }
+
+    if (inventoryResult.status === "fulfilled") {
+      const response = inventoryResult.value;
+      setLowStock(getList(response));
+      setLowStockCount(getTotal(response));
+    } else {
+      setLowStock([]);
+      setLowStockCount(null);
+      setErrors((previous) => ({
+        ...previous,
+        inventory:
+          inventoryResult.reason?.message ||
+          "Unable to load low-stock inventory.",
+      }));
+    }
+
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const orderStatusSummary = useMemo(() => {
+    const counts = {
+      Delivered: 0,
+      Processing: 0,
+      Pending: 0,
+      Cancelled: 0,
+    };
+
+    orders.forEach((order) => {
+      const status = getOrderStatus(order).toLowerCase();
+
+      if (["delivered", "completed"].includes(status)) {
+        counts.Delivered += 1;
+      } else if (["processing", "shipped", "confirmed"].includes(status)) {
+        counts.Processing += 1;
+      } else if (["pending", "created"].includes(status)) {
+        counts.Pending += 1;
+      } else if (["cancelled", "canceled"].includes(status)) {
+        counts.Cancelled += 1;
+      }
+    });
+
+    return counts;
+  }, [orders]);
+
+  const orderStatusTotal = Object.values(orderStatusSummary).reduce(
+    (sum, value) => sum + value,
+    0
+  );
+
+  const statusColors = {
+    Delivered: "bg-green-500",
+    Processing: "bg-blue-500",
+    Pending: "bg-amber-500",
+    Cancelled: "bg-red-500",
+  };
+
+  const exportReport = () => {
+    const rows = [
+      ["Order ID", "Customer", "Amount", "Status"],
+      ...orders.map((order) => [
+        getOrderId(order),
+        getCustomerName(order),
+        getOrderAmount(order) ?? "",
+        getOrderStatus(order),
+      ]),
+    ];
+
+    const csv = rows
+      .map((row) =>
+        row
+          .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+          .join(",")
+      )
+      .join("\n");
+
+    const blob = new Blob([csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "styla-admin-orders-report.csv";
+    link.click();
+
+    URL.revokeObjectURL(url);
+  };
+
+  const orderStatusItems = [
+    { label: "Delivered", count: orderStatusSummary.Delivered },
+    { label: "Processing", count: orderStatusSummary.Processing },
+    { label: "Pending", count: orderStatusSummary.Pending },
+    { label: "Cancelled", count: orderStatusSummary.Cancelled },
+  ];
+
   return (
     <div className="space-y-7">
-      {/* Header */}
+      {/* HEADER */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <p className="text-sm font-medium text-red-600">
             SUPER ADMIN / OVERVIEW
           </p>
+
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
             Dashboard
           </h1>
+
           <p className="mt-2 text-sm text-gray-500">
-            Welcome back! Here&apos;s what&apos;s happening with your store.
+            Welcome back! Here&apos;s what&apos;s happening with your marketplace.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50">
+          <span className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-600">
             <CalendarDays size={17} />
-            Last 7 days
+            Live overview
+          </span>
+
+          <button
+            type="button"
+            onClick={exportReport}
+            disabled={!orders.length}
+            className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download size={17} />
+            Export Orders
           </button>
 
-          <button className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700">
-            <Download size={17} />
-            Export Report
+          <button
+            type="button"
+            onClick={loadDashboard}
+            disabled={loading}
+            aria-label="Refresh dashboard"
+            className="rounded-xl border border-gray-200 bg-white p-2.5 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+          >
+            <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
           </button>
         </div>
       </div>
 
-      {/* Demo data notice */}
-      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-        <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600" />
-        <p className="text-sm text-amber-800">
-          <span className="font-semibold">Preview data:</span> Dashboard values
-          are currently sample data. They will be replaced with API data during
-          frontend integration.
-        </p>
-      </div>
+      {/* API ERROR NOTICE */}
+      {Object.values(errors).some(Boolean) && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600" />
+          <div className="text-sm text-amber-800">
+            <p className="font-semibold">Some dashboard data could not load.</p>
+            <p className="mt-1">
+              Check the relevant API permissions or try refreshing the page.
+            </p>
+          </div>
+        </div>
+      )}
 
-      {/* Stats */}
+      {/* STATS */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatsCard
           title="Total Revenue"
-          value="₹8,42,500"
-          change="+12.8%"
+          value="—"
+          description="Revenue analytics API not available"
           icon={IndianRupee}
-          trend="up"
         />
+
         <StatsCard
           title="Total Orders"
-          value="1,284"
-          change="+8.2%"
+          value={loading ? "..." : orderCount ?? "—"}
+          description={errors.orders || "Marketplace orders"}
           icon={ShoppingBag}
-          trend="up"
         />
+
         <StatsCard
           title="Total Customers"
-          value="3,842"
-          change="+5.4%"
+          value="—"
+          description="Customer statistics API not available"
           icon={Users}
-          trend="up"
         />
+
         <StatsCard
           title="Total Products"
-          value="486"
-          change="-2.1%"
+          value={loading ? "..." : productCount ?? "—"}
+          description={errors.products || "Marketplace catalogue"}
           icon={Package}
-          trend="down"
         />
       </div>
 
-      {/* Revenue and Order status */}
+      {/* REVENUE AND ORDER STATUS */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        {/* Revenue Chart */}
+        {/* REVENUE CHART */}
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm xl:col-span-2">
           <SectionHeading
             title="Revenue Overview"
-            subtitle="Your revenue performance over the last 7 days"
-            action={
-              <button className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700">
-                <MoreHorizontal size={21} />
-              </button>
-            }
+            subtitle="Revenue performance and trends"
           />
 
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h3 className="text-3xl font-bold text-gray-900">₹2,48,650</h3>
-              <p className="mt-1 flex items-center gap-1 text-sm text-green-600">
-                <TrendingUp size={15} />
-                12.8% increase this week
-              </p>
-            </div>
-            <span className="text-xs text-gray-400">Sample revenue data</span>
+          <div className="mb-5">
+            <h3 className="text-3xl font-bold text-gray-900">—</h3>
+            <p className="mt-1 text-sm text-gray-400">
+              Revenue reporting endpoint is not documented yet.
+            </p>
           </div>
 
-          <div className="flex h-52 items-end gap-3 border-b border-gray-100 pb-2 sm:gap-5">
-            {revenueData.map((item) => (
-              <div
-                key={item.day}
-                className="flex h-full flex-1 flex-col items-center justify-end gap-2"
-              >
-                <div className="flex h-full w-full items-end">
-                  <div
-                    className="w-full rounded-t-lg bg-red-500 transition-all duration-300 hover:bg-red-600"
-                    style={{ height: `${item.value}%` }}
-                    title={`${item.value}%`}
-                  />
-                </div>
-                <span className="text-xs text-gray-400">{item.day}</span>
-              </div>
-            ))}
-          </div>
+          <UnavailableState message="Revenue chart will appear when the revenue analytics API is provided." />
         </section>
 
-        {/* Order Status */}
+        {/* ORDER STATUS */}
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <SectionHeading
             title="Order Overview"
-            subtitle="Current order distribution"
+            subtitle="Status distribution in the loaded order records"
           />
 
           <div className="flex flex-col items-center py-3">
             <div className="relative flex h-40 w-40 items-center justify-center rounded-full"
               style={{
                 background:
-                  "conic-gradient(#16a34a 0% 42%, #3b82f6 42% 68%, #f59e0b 68% 86%, #ef4444 86% 100%)",
+                  orderStatusTotal > 0
+                    ? `conic-gradient(
+                        #16a34a 0% ${(orderStatusSummary.Delivered / orderStatusTotal) * 100}%,
+                        #3b82f6 ${(orderStatusSummary.Delivered / orderStatusTotal) * 100}% ${((orderStatusSummary.Delivered + orderStatusSummary.Processing) / orderStatusTotal) * 100}%,
+                        #f59e0b ${((orderStatusSummary.Delivered + orderStatusSummary.Processing) / orderStatusTotal) * 100}% ${((orderStatusSummary.Delivered + orderStatusSummary.Processing + orderStatusSummary.Pending) / orderStatusTotal) * 100}%,
+                        #ef4444 ${((orderStatusSummary.Delivered + orderStatusSummary.Processing + orderStatusSummary.Pending) / orderStatusTotal) * 100}% 100%
+                      )`
+                    : "#f3f4f6",
               }}
             >
               <div className="flex h-28 w-28 flex-col items-center justify-center rounded-full bg-white">
-                <span className="text-2xl font-bold text-gray-900">1,284</span>
-                <span className="text-xs text-gray-400">Total Orders</span>
+                <span className="text-2xl font-bold text-gray-900">
+                  {loading ? "..." : orderStatusTotal}
+                </span>
+                <span className="text-xs text-gray-400">Loaded orders</span>
               </div>
             </div>
           </div>
 
-          <div className="mt-5 space-y-4">
-            {[
-              { label: "Delivered", count: 539, color: "bg-green-500" },
-              { label: "Processing", count: 334, color: "bg-blue-500" },
-              { label: "Pending", count: 218, color: "bg-amber-500" },
-              { label: "Cancelled", count: 193, color: "bg-red-500" },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="flex items-center justify-between text-sm"
-              >
-                <div className="flex items-center gap-2 text-gray-600">
-                  <span className={`h-2.5 w-2.5 rounded-full ${item.color}`} />
-                  {item.label}
+          {errors.orders ? (
+            <p className="mt-3 text-center text-xs text-red-500">
+              {errors.orders}
+            </p>
+          ) : (
+            <div className="mt-5 space-y-4">
+              {orderStatusItems.map((item) => (
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between text-sm"
+                >
+                  <div className="flex items-center gap-2 text-gray-600">
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full ${statusColors[item.label]}`}
+                    />
+                    {item.label}
+                  </div>
+
+                  <span className="font-semibold text-gray-900">
+                    {loading ? "..." : item.count}
+                  </span>
                 </div>
-                <span className="font-semibold text-gray-900">
-                  {item.count}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
 
-      {/* Recent Orders */}
+      {/* RECENT ORDERS */}
       <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         <div className="p-5">
           <SectionHeading
             title="Recent Orders"
-            subtitle="A quick look at your latest transactions"
+            subtitle="Latest marketplace transactions"
             action={
-              <a
+              <Link
                 href="/admin/orders"
                 className="text-sm font-semibold text-red-600 hover:text-red-700"
               >
                 View All →
-              </a>
+              </Link>
             }
           />
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left">
-            <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500">
-              <tr>
-                <th className="px-5 py-3 font-semibold">Order ID</th>
-                <th className="px-5 py-3 font-semibold">Customer</th>
-                <th className="px-5 py-3 font-semibold">Product</th>
-                <th className="px-5 py-3 font-semibold">Amount</th>
-                <th className="px-5 py-3 font-semibold">Status</th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-gray-100">
-              {orders.map((order) => (
-                <tr key={order.id} className="transition hover:bg-gray-50">
-                  <td className="px-5 py-4 text-sm font-semibold text-gray-900">
-                    {order.id}
-                  </td>
-                  <td className="px-5 py-4 text-sm text-gray-600">
-                    {order.customer}
-                  </td>
-                  <td className="px-5 py-4 text-sm text-gray-600">
-                    {order.product}
-                  </td>
-                  <td className="px-5 py-4 text-sm font-semibold text-gray-900">
-                    {order.amount}
-                  </td>
-                  <td className="px-5 py-4">
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyles[order.status]}`}
-                    >
-                      {order.status}
-                    </span>
-                  </td>
+        {errors.orders ? (
+          <div className="px-5 pb-5">
+            <EmptyState message={errors.orders} />
+          </div>
+        ) : loading ? (
+          <div className="px-5 pb-5">
+            <EmptyState message="Loading recent orders..." />
+          </div>
+        ) : orders.length === 0 ? (
+          <div className="px-5 pb-5">
+            <EmptyState message="No orders found." />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left">
+              <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">Order ID</th>
+                  <th className="px-5 py-3 font-semibold">Customer</th>
+                  <th className="px-5 py-3 font-semibold">Amount</th>
+                  <th className="px-5 py-3 font-semibold">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+
+              <tbody className="divide-y divide-gray-100">
+                {orders.slice(0, 5).map((order, index) => (
+                  <tr
+                    key={order.id || getOrderId(order) || index}
+                    className="transition hover:bg-gray-50"
+                  >
+                    <td className="px-5 py-4 text-sm font-semibold text-gray-900">
+                      {getOrderId(order)}
+                    </td>
+
+                    <td className="px-5 py-4 text-sm text-gray-600">
+                      {getCustomerName(order)}
+                    </td>
+
+                    <td className="px-5 py-4 text-sm font-semibold text-gray-900">
+                      {getOrderAmount(order) !== null
+                        ? formatCurrency(getOrderAmount(order))
+                        : "—"}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <StatusBadge status={getOrderStatus(order)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
-      {/* Products and Low Stock */}
+      {/* PRODUCTS AND LOW STOCK */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        {/* Best Sellers */}
+        {/* PRODUCT CATALOGUE */}
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <SectionHeading
-            title="Top Selling Products"
-            subtitle="Your most popular products"
+            title="Product Catalogue"
+            subtitle="Products available in the marketplace"
             action={
-              <a
+              <Link
                 href="/admin/catalog/products"
                 className="text-sm font-semibold text-red-600 hover:text-red-700"
               >
                 View All →
-              </a>
+              </Link>
             }
           />
 
-          <div className="space-y-5">
-            {products.map((product, index) => (
-              <div key={product.sku || product.name} className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-sm font-bold text-red-600">
-                  0{index + 1}
-                </div>
+          {errors.products ? (
+            <EmptyState message={errors.products} />
+          ) : loading ? (
+            <EmptyState message="Loading products..." />
+          ) : products.length === 0 ? (
+            <EmptyState message="No products found." />
+          ) : (
+            <div className="space-y-5">
+              {products.slice(0, 5).map((product, index) => (
+                <div
+                  key={product.id || index}
+                  className="flex items-center gap-3"
+                >
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-sm font-bold text-red-600">
+                    {String(index + 1).padStart(2, "0")}
+                  </div>
 
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-gray-900">
-                    {product.name}
-                  </p>
-                  <p className="mt-1 text-xs text-gray-400">
-                    {product.category}
-                  </p>
-                </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-gray-900">
+                      {getProductName(product)}
+                    </p>
+                    <p className="mt-1 text-xs text-gray-400">
+                      {getCategoryName(product)}
+                    </p>
+                  </div>
 
-                <div className="text-right">
-                  <p className="text-sm font-bold text-gray-900">
-                    {product.sold}
-                  </p>
-                  <p className="text-xs text-gray-400">Sold</p>
+                  <span
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
+                      product.is_active === false
+                        ? "bg-gray-100 text-gray-600"
+                        : "bg-green-50 text-green-700"
+                    }`}
+                  >
+                    {product.is_active === false ? "Inactive" : "Active"}
+                  </span>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
 
-        {/* Low Stock */}
+        {/* LOW STOCK */}
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <SectionHeading
             title="Low Stock Alerts"
             subtitle="Products that need restocking"
             action={
-              <a
+              <Link
                 href="/admin/inventory/low-stock"
                 className="text-sm font-semibold text-red-600 hover:text-red-700"
               >
                 View All →
-              </a>
+              </Link>
             }
           />
 
-          <div className="space-y-4">
-            {lowStock.map((item) => (
-              <div
-                key={item.sku}
-                className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-                    <Package size={19} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-gray-900">
-                      {item.name}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-400">{item.sku}</p>
-                  </div>
-                </div>
+          {errors.inventory ? (
+            <EmptyState message={errors.inventory} />
+          ) : loading ? (
+            <EmptyState message="Loading inventory..." />
+          ) : lowStock.length === 0 ? (
+            <EmptyState message="No low-stock products found." />
+          ) : (
+            <div className="space-y-4">
+              {lowStock.slice(0, 5).map((item, index) => {
+                const product = getInventoryProduct(item);
+                const quantity =
+                  item.available_quantity ??
+                  item.quantity ??
+                  item.current_quantity ??
+                  null;
 
-                <span className="shrink-0 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-600">
-                  {item.stock} left
-                </span>
-              </div>
-            ))}
-          </div>
+                return (
+                  <div
+                    key={item.id || index}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                        <Package size={19} />
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-gray-900">
+                          {product.name}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-400">
+                          SKU: {product.sku}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className="shrink-0 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-600">
+                      {quantity === null ? "Low stock" : `${quantity} left`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
 
-      {/* Activity */}
+      {/* PLATFORM ACTIVITY */}
       <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
         <SectionHeading
           title="Platform Activity"
-          subtitle="Quick overview of recent platform events"
+          subtitle="Order status counts from the currently loaded order records"
         />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
             {
               title: "Orders Delivered",
-              value: "539",
+              value: orderStatusSummary.Delivered,
               icon: CheckCircle2,
               color: "text-green-600 bg-green-50",
             },
             {
               title: "Orders Processing",
-              value: "334",
+              value: orderStatusSummary.Processing,
               icon: Clock3,
               color: "text-blue-600 bg-blue-50",
             },
             {
-              title: "Orders Shipped",
-              value: "218",
+              title: "Orders Pending",
+              value: orderStatusSummary.Pending,
               icon: Truck,
-              color: "text-purple-600 bg-purple-50",
+              color: "text-amber-600 bg-amber-50",
             },
             {
               title: "Orders Cancelled",
-              value: "193",
+              value: orderStatusSummary.Cancelled,
               icon: XCircle,
               color: "text-red-600 bg-red-50",
             },
@@ -444,9 +718,10 @@ export default function AdminDashboard() {
                 <div className={`rounded-xl p-3 ${item.color}`}>
                   <Icon size={20} />
                 </div>
+
                 <div>
                   <p className="text-xl font-bold text-gray-900">
-                    {item.value}
+                    {loading ? "..." : item.value}
                   </p>
                   <p className="text-xs text-gray-500">{item.title}</p>
                 </div>
@@ -454,6 +729,10 @@ export default function AdminDashboard() {
             );
           })}
         </div>
+
+        <p className="mt-4 text-xs text-gray-400">
+          Low-stock records available: {loading ? "..." : lowStockCount ?? "—"}
+        </p>
       </section>
     </div>
   );

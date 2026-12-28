@@ -1,196 +1,100 @@
 
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Store,
-  Mail,
-  Phone,
-  MapPin,
   CalendarDays,
   CheckCircle2,
   Clock,
   XCircle,
   ShieldCheck,
-  Package,
-  ShoppingBag,
-  Wallet,
-  TrendingUp,
   FileText,
-  Download,
   Eye,
   MoreHorizontal,
-  ArrowUpRight,
-  IndianRupee,
+  Wallet,
+  Loader2,
+  RefreshCw,
+  AlertCircle,
+  History,
+  Ban,
+  Check,
 } from "lucide-react";
+import { apiRequest } from "@/lib/api";
 
-// Demo data
-const vendors = {
-  "1": {
-    name: "Urban Threads",
-    owner: "Rahul Sharma",
-    email: "urbanthreads@gmail.com",
-    phone: "+91 98765 43210",
-    location: "Delhi, India",
-    joined: "12 Jan 2026",
-    status: "Approved",
-    category: "Fashion & Clothing",
-    website: "www.urbanthreads.com",
-    description:
-      "Urban Threads offers modern, comfortable and trendy clothing for everyday fashion.",
-    products: 156,
-    orders: 842,
-    revenue: "₹4,85,000",
-    commission: "₹48,500",
-    payout: "₹4,36,500",
-    rating: "4.8",
-    documents: [
-      { name: "GST Certificate", type: "PDF", status: "Verified" },
-      { name: "PAN Card", type: "PDF", status: "Verified" },
-      { name: "Business Registration", type: "PDF", status: "Verified" },
-    ],
-  },
-  "2": {
-    name: "Style Avenue",
-    owner: "Priya Verma",
-    email: "styleavenue@gmail.com",
-    phone: "+91 98765 12345",
-    location: "Mumbai, India",
-    joined: "18 Feb 2026",
-    status: "Pending",
-    category: "Fashion & Clothing",
-    website: "www.styleavenue.com",
-    description: "A fashion store offering contemporary clothing and accessories.",
-    products: 89,
-    orders: 325,
-    revenue: "₹2,45,000",
-    commission: "₹24,500",
-    payout: "₹2,20,500",
-    rating: "4.5",
-    documents: [
-      { name: "GST Certificate", type: "PDF", status: "Pending" },
-      { name: "PAN Card", type: "PDF", status: "Verified" },
-      { name: "Business Registration", type: "PDF", status: "Pending" },
-    ],
-  },
-  "3": {
-    name: "Tech Zone",
-    owner: "Amit Singh",
-    email: "techzone@gmail.com",
-    phone: "+91 98765 67890",
-    location: "Bengaluru, India",
-    joined: "05 Mar 2026",
-    status: "Approved",
-    category: "Electronics",
-    website: "www.techzone.com",
-    description: "Electronics and gadgets from trusted brands.",
-    products: 210,
-    orders: 965,
-    revenue: "₹8,75,000",
-    commission: "₹87,500",
-    payout: "₹7,87,500",
-    rating: "4.7",
-    documents: [
-      { name: "GST Certificate", type: "PDF", status: "Verified" },
-      { name: "PAN Card", type: "PDF", status: "Verified" },
-      { name: "Business Registration", type: "PDF", status: "Verified" },
-    ],
-  },
-  "4": {
-    name: "Fashion Hub",
-    owner: "Neha Gupta",
-    email: "fashionhub@gmail.com",
-    phone: "+91 98765 11111",
-    location: "Jaipur, India",
-    joined: "21 Apr 2026",
-    status: "Rejected",
-    category: "Fashion & Clothing",
-    website: "www.fashionhub.com",
-    description: "A clothing and lifestyle store.",
-    products: 45,
-    orders: 120,
-    revenue: "₹95,000",
-    commission: "₹9,500",
-    payout: "₹85,500",
-    rating: "4.1",
-    documents: [
-      { name: "GST Certificate", type: "PDF", status: "Rejected" },
-      { name: "PAN Card", type: "PDF", status: "Verified" },
-      { name: "Business Registration", type: "PDF", status: "Pending" },
-    ],
-  },
-  "5": {
-    name: "Home Essentials",
-    owner: "Karan Mehta",
-    email: "homeessentials@gmail.com",
-    phone: "+91 98765 22222",
-    location: "Pune, India",
-    joined: "10 May 2026",
-    status: "Approved",
-    category: "Home & Living",
-    website: "www.homeessentials.com",
-    description: "Home decor, furniture and everyday essentials.",
-    products: 132,
-    orders: 576,
-    revenue: "₹3,65,000",
-    commission: "₹36,500",
-    payout: "₹3,28,500",
-    rating: "4.6",
-    documents: [
-      { name: "GST Certificate", type: "PDF", status: "Verified" },
-      { name: "PAN Card", type: "PDF", status: "Verified" },
-      { name: "Business Registration", type: "PDF", status: "Verified" },
-    ],
-  },
+const tabs = [
+  "Overview",
+  "Documents",
+  "Activity",
+  "Products",
+  "Orders",
+  "Payments",
+];
+
+const statusStyles = {
+  ACTIVE: "bg-green-50 text-green-700",
+  PENDING: "bg-orange-50 text-orange-700",
+  SUSPENDED: "bg-red-50 text-red-600",
+  HOLD: "bg-amber-50 text-amber-700",
 };
 
-const products = [
-  { name: "Premium Oversized T-Shirt", category: "Clothing", price: "₹899", stock: 45, status: "Active" },
-  { name: "Classic Cotton Shirt", category: "Clothing", price: "₹1,299", stock: 28, status: "Active" },
-  { name: "Everyday Casual Hoodie", category: "Clothing", price: "₹1,599", stock: 12, status: "Low Stock" },
-  { name: "Minimal Graphic Tee", category: "Clothing", price: "₹699", stock: 0, status: "Out of Stock" },
-];
+const kycStyles = {
+  APPROVED: "bg-green-50 text-green-700",
+  SUBMITTED: "bg-orange-50 text-orange-700",
+  REVIEWING: "bg-blue-50 text-blue-700",
+  CHANGES_REQUESTED: "bg-amber-50 text-amber-700",
+  REJECTED: "bg-red-50 text-red-600",
+  DRAFT: "bg-gray-100 text-gray-600",
+  WITHDRAWN: "bg-gray-100 text-gray-600",
+};
 
-const orders = [
-  { id: "#STY-1024", customer: "Aarav Sharma", date: "24 Dec 2026", amount: "₹1,899", status: "Delivered" },
-  { id: "#STY-1023", customer: "Ananya Singh", date: "23 Dec 2026", amount: "₹899", status: "Processing" },
-  { id: "#STY-1022", customer: "Rohan Verma", date: "22 Dec 2026", amount: "₹2,499", status: "Shipped" },
-  { id: "#STY-1021", customer: "Isha Gupta", date: "21 Dec 2026", amount: "₹1,299", status: "Cancelled" },
-];
+function formatStatus(value) {
+  if (!value) return "Not available";
 
-function StatusBadge({ status }) {
-  const styles = {
-    Approved: "bg-green-50 text-green-700",
-    Verified: "bg-green-50 text-green-700",
-    Delivered: "bg-green-50 text-green-700",
-    Active: "bg-green-50 text-green-700",
-    Pending: "bg-orange-50 text-orange-700",
-    Processing: "bg-orange-50 text-orange-700",
-    Shipped: "bg-blue-50 text-blue-700",
-    Rejected: "bg-red-50 text-red-600",
-    Cancelled: "bg-red-50 text-red-600",
-    "Low Stock": "bg-orange-50 text-orange-700",
-    "Out of Stock": "bg-gray-100 text-gray-600",
-  };
+  return value
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+
+  return new Date(value).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function StatusBadge({ status, type = "vendor" }) {
+  const styles = type === "kyc" ? kycStyles : statusStyles;
 
   return (
-    <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${styles[status] || "bg-gray-100 text-gray-600"}`}>
-      {status}
+    <span
+      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+        styles[status] || "bg-gray-100 text-gray-600"
+      }`}
+    >
+      {formatStatus(status)}
     </span>
   );
 }
 
 function InfoItem({ icon: Icon, label, value }) {
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex min-w-0 items-start gap-3">
       <div className="rounded-lg bg-red-50 p-2 text-red-600">
         <Icon size={17} />
       </div>
+
       <div className="min-w-0">
         <p className="text-xs text-gray-500">{label}</p>
-        <p className="mt-1 break-words text-sm font-semibold text-gray-800">{value}</p>
+        <p className="mt-1 break-words text-sm font-semibold text-gray-800">
+          {value || "—"}
+        </p>
       </div>
     </div>
   );
@@ -205,8 +109,28 @@ function MetricCard({ icon: Icon, label, value, subtitle }) {
           <Icon size={19} />
         </div>
       </div>
-      <h3 className="mt-4 text-2xl font-bold text-gray-900">{value}</h3>
+
+      <h3 className="mt-4 text-2xl font-bold text-gray-900">
+        {value}
+      </h3>
+
       <p className="mt-1 text-xs text-gray-500">{subtitle}</p>
+    </div>
+  );
+}
+
+function EmptyState({ title, description }) {
+  return (
+    <div className="rounded-xl border border-dashed border-gray-200 px-5 py-12 text-center">
+      <AlertCircle size={30} className="mx-auto text-gray-300" />
+
+      <p className="mt-3 text-sm font-semibold text-gray-700">
+        {title}
+      </p>
+
+      <p className="mt-1 text-xs text-gray-400">
+        {description}
+      </p>
     </div>
   );
 }
@@ -214,18 +138,173 @@ function MetricCard({ icon: Icon, label, value, subtitle }) {
 export default function VendorDetailsPage() {
   const params = useParams();
   const router = useRouter();
+
+  const vendorId = params.id;
+
   const [activeTab, setActiveTab] = useState("Overview");
 
-  const vendor = vendors[String(params.id)];
+  const [vendor, setVendor] = useState(null);
+  const [kyc, setKyc] = useState(null);
+  const [documents, setDocuments] = useState([]);
+  const [history, setHistory] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const getErrorMessage = (err) =>
+    err?.response?.data?.detail ||
+    err?.message ||
+    "Something went wrong. Please try again.";
+
+  const fetchVendor = useCallback(async () => {
+    if (!vendorId) return;
+
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await apiRequest(
+        `/admin/vendors/${vendorId}/`
+      );
+
+      setVendor(response);
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setVendor(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [vendorId]);
+
+  const fetchKyc = useCallback(async () => {
+    try {
+      const response = await apiRequest(
+        `/admin/vendors/${vendorId}/kyc/`
+      );
+
+      setKyc(response);
+    } catch (err) {
+      setKyc(null);
+      console.error("KYC loading:", getErrorMessage(err));
+    }
+  }, [vendorId]);
+
+  const fetchDocuments = useCallback(async () => {
+    try {
+      setDocumentsLoading(true);
+
+      const response = await apiRequest(
+        `/admin/vendors/${vendorId}/documents/?page=1&page_size=100`
+      );
+
+      setDocuments(response?.results || []);
+    } catch (err) {
+      setDocuments([]);
+      setError(getErrorMessage(err));
+    } finally {
+      setDocumentsLoading(false);
+    }
+  }, [vendorId]);
+
+  const fetchHistory = useCallback(async () => {
+    try {
+      setHistoryLoading(true);
+
+      const response = await apiRequest(
+        `/admin/vendors/${vendorId}/history/?page=1&page_size=50`
+      );
+
+      setHistory(response?.results || []);
+    } catch (err) {
+      setHistory([]);
+      setError(getErrorMessage(err));
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [vendorId]);
+
+  useEffect(() => {
+    fetchVendor();
+    fetchKyc();
+  }, [fetchVendor, fetchKyc]);
+
+  useEffect(() => {
+    if (activeTab === "Documents") {
+      fetchDocuments();
+    }
+
+    if (activeTab === "Activity") {
+      fetchHistory();
+    }
+  }, [activeTab, fetchDocuments, fetchHistory]);
+
+  const handleVendorAction = async (action) => {
+    const isActivate = action === "activate";
+
+    if (
+      !isActivate &&
+      !window.confirm("Are you sure you want to suspend this vendor?")
+    ) {
+      return;
+    }
+
+    try {
+      setActionLoading(true);
+      setError("");
+      setSuccess("");
+
+      const endpoint = isActivate
+        ? `/admin/vendors/${vendorId}/activate/`
+        : `/admin/vendors/${vendorId}/suspend/`;
+
+      await apiRequest(endpoint, {
+        method: "POST",
+        body: isActivate ? {} : { reason_code: "POLICY_REVIEW" },
+      });
+
+      setSuccess(
+        isActivate
+          ? "Vendor activated successfully."
+          : "Vendor suspended successfully."
+      );
+
+      await fetchVendor();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center">
+        <Loader2 size={35} className="animate-spin text-red-600" />
+        <p className="mt-4 text-sm text-gray-500">
+          Loading vendor details...
+        </p>
+      </div>
+    );
+  }
 
   if (!vendor) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
         <Store size={42} className="text-gray-300" />
-        <h2 className="mt-4 text-xl font-bold text-gray-800">Vendor not found</h2>
+
+        <h2 className="mt-4 text-xl font-bold text-gray-800">
+          Vendor not found
+        </h2>
+
         <p className="mt-2 text-sm text-gray-500">
-          This vendor does not exist in the demo data.
+          {error || "This vendor could not be found."}
         </p>
+
         <button
           onClick={() => router.push("/admin/vendors")}
           className="mt-5 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
@@ -236,8 +315,6 @@ export default function VendorDetailsPage() {
     );
   }
 
-  const tabs = ["Overview", "Products", "Orders", "Documents", "Payments"];
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -247,25 +324,74 @@ export default function VendorDetailsPage() {
             onClick={() => router.push("/admin/vendors")}
             className="mb-3 flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-red-600"
           >
-            <ArrowLeft size={17} /> Back to Vendors
+            <ArrowLeft size={17} />
+            Back to Vendors
           </button>
-          <h1 className="text-2xl font-bold text-gray-900">Vendor Details</h1>
+
+          <h1 className="text-2xl font-bold text-gray-900">
+            Vendor Details
+          </h1>
+
           <p className="mt-1 text-sm text-gray-500">
-            Manage vendor profile, products, orders and payments.
+            Manage vendor profile, KYC and account activity.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-            <span className="flex items-center gap-2">
-              <MoreHorizontal size={17} /> More Actions
-            </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => {
+              fetchVendor();
+              fetchKyc();
+            }}
+            disabled={loading}
+            className="rounded-lg border border-gray-200 bg-white p-2.5 text-gray-600 hover:bg-gray-50"
+            title="Refresh"
+          >
+            <RefreshCw size={17} />
           </button>
-          <button className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700">
-            Edit Vendor
-          </button>
+
+          {vendor.status === "PENDING" && (
+            <button
+              onClick={() => handleVendorAction("activate")}
+              disabled={actionLoading}
+              className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+            >
+              {actionLoading ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Check size={16} />
+              )}
+              Activate Vendor
+            </button>
+          )}
+
+          {["PENDING", "ACTIVE", "HOLD"].includes(vendor.status) && (
+            <button
+              onClick={() => handleVendorAction("suspend")}
+              disabled={actionLoading}
+              className="flex items-center gap-2 rounded-lg border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+            >
+              <Ban size={16} />
+              Suspend
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Alerts */}
+      {error && (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <span>{error}</span>
+          <button onClick={() => setError("")}>×</button>
+        </div>
+      )}
+
+      {success && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          <span>{success}</span>
+          <button onClick={() => setSuccess("")}>×</button>
+        </div>
+      )}
 
       {/* Vendor Profile */}
       <div className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm">
@@ -274,40 +400,95 @@ export default function VendorDetailsPage() {
             <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-red-50 text-red-600">
               <Store size={30} />
             </div>
+
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-xl font-bold text-gray-900">{vendor.name}</h2>
+                <h2 className="text-xl font-bold text-gray-900">
+                  {vendor.store_name || "Unnamed Store"}
+                </h2>
+
                 <StatusBadge status={vendor.status} />
               </div>
-              <p className="mt-1 text-sm text-gray-500">{vendor.category}</p>
+
+              <p className="mt-1 text-sm text-gray-500">
+                {vendor.slug || "No store slug"}
+              </p>
+
               <p className="mt-2 text-xs text-gray-400">
-                Vendor ID: #{params.id}
+                Vendor ID: {vendor.id}
               </p>
             </div>
           </div>
 
           <div className="rounded-lg bg-gray-50 px-4 py-3">
-            <p className="text-xs text-gray-500">Vendor Rating</p>
-            <p className="mt-1 text-lg font-bold text-gray-900">
-              ★ {vendor.rating} <span className="text-xs font-normal text-gray-500">/ 5.0</span>
-            </p>
+            <p className="text-xs text-gray-500">KYC Status</p>
+
+            <div className="mt-2">
+              <StatusBadge status={kyc?.state} type="kyc" />
+            </div>
           </div>
         </div>
 
         <div className="mt-6 grid gap-5 border-t border-gray-100 pt-6 sm:grid-cols-2 lg:grid-cols-4">
-          <InfoItem icon={Mail} label="Email Address" value={vendor.email} />
-          <InfoItem icon={Phone} label="Phone Number" value={vendor.phone} />
-          <InfoItem icon={MapPin} label="Location" value={vendor.location} />
-          <InfoItem icon={CalendarDays} label="Joined On" value={vendor.joined} />
+          <InfoItem
+            icon={Store}
+            label="Store Name"
+            value={vendor.store_name}
+          />
+
+          <InfoItem
+            icon={ShieldCheck}
+            label="Store Slug"
+            value={vendor.slug}
+          />
+
+          <InfoItem
+            icon={CalendarDays}
+            label="Registered On"
+            value={formatDate(vendor.created_at)}
+          />
+
+          <InfoItem
+            icon={CalendarDays}
+            label="Last Updated"
+            value={formatDate(vendor.updated_at)}
+          />
         </div>
       </div>
 
       {/* Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard icon={Package} label="Total Products" value={vendor.products} subtitle="Products listed by vendor" />
-        <MetricCard icon={ShoppingBag} label="Total Orders" value={vendor.orders} subtitle="Orders received" />
-        <MetricCard icon={IndianRupee} label="Total Revenue" value={vendor.revenue} subtitle="Gross sales generated" />
-        <MetricCard icon={Wallet} label="Vendor Earnings" value={vendor.payout} subtitle="After platform commission" />
+        <MetricCard
+          icon={ShieldCheck}
+          label="Vendor Status"
+          value={formatStatus(vendor.status)}
+          subtitle="Current account status"
+        />
+
+        <MetricCard
+          icon={FileText}
+          label="KYC Status"
+          value={formatStatus(kyc?.state)}
+          subtitle="Latest KYC revision"
+        />
+
+        <MetricCard
+          icon={Wallet}
+          label="Commission Rate"
+          value={
+            vendor.commission_rate != null
+              ? `${vendor.commission_rate}%`
+              : "—"
+          }
+          subtitle="Configured vendor commission"
+        />
+
+        <MetricCard
+          icon={Clock}
+          label="KYC Revision"
+          value={kyc?.revision ?? "—"}
+          subtitle="Latest revision number"
+        />
       </div>
 
       {/* Tabs */}
@@ -333,102 +514,99 @@ export default function VendorDetailsPage() {
           {activeTab === "Overview" && (
             <div className="grid gap-6 lg:grid-cols-2">
               <div>
-                <h3 className="font-bold text-gray-900">Business Information</h3>
-                <p className="mt-3 text-sm leading-6 text-gray-500">{vendor.description}</p>
+                <h3 className="font-bold text-gray-900">
+                  Vendor Information
+                </h3>
 
-                <div className="mt-5 space-y-4">
-                  <InfoItem icon={Store} label="Business Owner" value={vendor.owner} />
-                  <InfoItem icon={MapPin} label="Business Location" value={vendor.location} />
-                  <InfoItem icon={ShieldCheck} label="Business Website" value={vendor.website} />
+                <div className="mt-5 space-y-5">
+                  <InfoItem
+                    icon={Store}
+                    label="Store Name"
+                    value={vendor.store_name}
+                  />
+
+                  <InfoItem
+                    icon={ShieldCheck}
+                    label="Store Slug"
+                    value={vendor.slug}
+                  />
+
+                  <InfoItem
+                    icon={CalendarDays}
+                    label="Registration Date"
+                    value={formatDate(vendor.created_at)}
+                  />
+
+                  <InfoItem
+                    icon={CalendarDays}
+                    label="Last Updated"
+                    value={formatDate(vendor.updated_at)}
+                  />
                 </div>
               </div>
 
               <div className="rounded-xl bg-gray-50 p-5">
-                <h3 className="font-bold text-gray-900">Financial Summary</h3>
-                <div className="mt-5 space-y-5">
-                  <div className="flex justify-between gap-3">
-                    <span className="text-sm text-gray-500">Gross Revenue</span>
-                    <span className="text-sm font-bold text-gray-900">{vendor.revenue}</span>
-                  </div>
-                  <div className="flex justify-between gap-3">
-                    <span className="text-sm text-gray-500">Platform Commission</span>
-                    <span className="text-sm font-bold text-red-600">{vendor.commission}</span>
-                  </div>
-                  <div className="flex justify-between gap-3 border-t border-gray-200 pt-4">
-                    <span className="text-sm font-semibold text-gray-700">Vendor Earnings</span>
-                    <span className="text-base font-bold text-green-600">{vendor.payout}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+                <h3 className="font-bold text-gray-900">
+                  KYC Information
+                </h3>
 
-          {/* Products */}
-          {activeTab === "Products" && (
-            <div>
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-bold text-gray-900">Vendor Products</h3>
-                  <p className="mt-1 text-xs text-gray-500">Sample product inventory</p>
-                </div>
-                <button className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">
-                  View All Products
-                </button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[650px] text-left">
-                  <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-                    <tr>
-                      <th className="px-4 py-3">Product</th>
-                      <th className="px-4 py-3">Category</th>
-                      <th className="px-4 py-3">Price</th>
-                      <th className="px-4 py-3">Stock</th>
-                      <th className="px-4 py-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {products.map((product) => (
-                      <tr key={product.name}>
-                        <td className="px-4 py-4 text-sm font-semibold text-gray-800">{product.name}</td>
-                        <td className="px-4 py-4 text-sm text-gray-500">{product.category}</td>
-                        <td className="px-4 py-4 text-sm font-semibold text-gray-800">{product.price}</td>
-                        <td className="px-4 py-4 text-sm text-gray-600">{product.stock}</td>
-                        <td className="px-4 py-4"><StatusBadge status={product.status} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+                {kyc ? (
+                  <div className="mt-5 space-y-5">
+                    <InfoItem
+                      icon={FileText}
+                      label="KYC Revision"
+                      value={kyc.revision}
+                    />
 
-          {/* Orders */}
-          {activeTab === "Orders" && (
-            <div>
-              <h3 className="mb-5 font-bold text-gray-900">Recent Orders</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[650px] text-left">
-                  <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-                    <tr>
-                      <th className="px-4 py-3">Order ID</th>
-                      <th className="px-4 py-3">Customer</th>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Amount</th>
-                      <th className="px-4 py-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {orders.map((order) => (
-                      <tr key={order.id}>
-                        <td className="px-4 py-4 text-sm font-semibold text-gray-800">{order.id}</td>
-                        <td className="px-4 py-4 text-sm text-gray-600">{order.customer}</td>
-                        <td className="px-4 py-4 text-sm text-gray-500">{order.date}</td>
-                        <td className="px-4 py-4 text-sm font-semibold text-gray-800">{order.amount}</td>
-                        <td className="px-4 py-4"><StatusBadge status={order.status} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    <InfoItem
+                      icon={ShieldCheck}
+                      label="KYC Status"
+                      value={formatStatus(kyc.state)}
+                    />
+
+                    <InfoItem
+                      icon={CheckCircle2}
+                      label="Identity Check"
+                      value={formatStatus(kyc.identity_check)}
+                    />
+
+                    <InfoItem
+                      icon={CalendarDays}
+                      label="Submitted On"
+                      value={formatDate(kyc.submitted_at)}
+                    />
+
+                    {kyc.masked && (
+                      <div className="border-t border-gray-200 pt-4">
+                        <p className="mb-3 text-xs font-semibold text-gray-500">
+                          Masked Verification Details
+                        </p>
+
+                        {kyc.masked.legal_name_masked && (
+                          <p className="mb-2 text-sm text-gray-700">
+                            Legal Name: {kyc.masked.legal_name_masked}
+                          </p>
+                        )}
+
+                        {kyc.masked.pan_masked && (
+                          <p className="mb-2 text-sm text-gray-700">
+                            PAN: {kyc.masked.pan_masked}
+                          </p>
+                        )}
+
+                        {kyc.masked.tax_id_masked && (
+                          <p className="text-sm text-gray-700">
+                            Tax ID: {kyc.masked.tax_id_masked}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-5 text-sm text-gray-400">
+                    KYC information is unavailable or permission is missing.
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -436,58 +614,188 @@ export default function VendorDetailsPage() {
           {/* Documents */}
           {activeTab === "Documents" && (
             <div>
-              <h3 className="mb-5 font-bold text-gray-900">Verification Documents</h3>
-              <div className="space-y-3">
-                {vendor.documents.map((doc) => (
-                  <div key={doc.name} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-100 p-4">
-                    <div className="flex items-center gap-3">
-                      <div className="rounded-lg bg-red-50 p-3 text-red-600">
-                        <FileText size={20} />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-gray-800">{doc.name}</p>
-                        <p className="mt-1 text-xs text-gray-400">{doc.type} Document</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <StatusBadge status={doc.status} />
-                      <button className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:border-red-200 hover:text-red-600" title="View document">
-                        <Eye size={17} />
-                      </button>
-                      <button className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:border-red-200 hover:text-red-600" title="Download document">
-                        <Download size={17} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-gray-900">
+                    Verification Documents
+                  </h3>
+
+                  <p className="mt-1 text-xs text-gray-500">
+                    Document metadata across vendor KYC revisions.
+                  </p>
+                </div>
+
+                <button
+                  onClick={fetchDocuments}
+                  disabled={documentsLoading}
+                  className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50"
+                >
+                  <RefreshCw size={15} />
+                  Refresh
+                </button>
               </div>
+
+              {documentsLoading ? (
+                <div className="py-10 text-center">
+                  <Loader2 className="mx-auto animate-spin text-red-600" />
+                  <p className="mt-3 text-sm text-gray-500">
+                    Loading documents...
+                  </p>
+                </div>
+              ) : documents.length === 0 ? (
+                <EmptyState
+                  title="No documents found"
+                  description="No document metadata is available for this vendor."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {documents.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-100 p-4"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="rounded-lg bg-red-50 p-3 text-red-600">
+                          <FileText size={20} />
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-semibold text-gray-800">
+                            {formatStatus(doc.kind)}
+                          </p>
+
+                          <p className="mt-1 text-xs text-gray-400">
+                            {doc.media_type || "Unknown type"}
+                            {doc.byte_size
+                              ? ` · ${(doc.byte_size / 1024).toFixed(1)} KB`
+                              : ""}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <StatusBadge
+                          status={doc.state}
+                          type="kyc"
+                        />
+
+                        <span className="text-xs text-gray-400">
+                          {formatDate(doc.reviewed_at)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <p className="mt-4 text-xs text-gray-400">
+                The documented endpoint returns audited document metadata,
+                not the original document file.
+              </p>
             </div>
+          )}
+
+          {/* Activity */}
+          {activeTab === "Activity" && (
+            <div>
+              <h3 className="mb-5 font-bold text-gray-900">
+                Vendor Activity History
+              </h3>
+
+              {historyLoading ? (
+                <div className="py-10 text-center">
+                  <Loader2 className="mx-auto animate-spin text-red-600" />
+                  <p className="mt-3 text-sm text-gray-500">
+                    Loading activity...
+                  </p>
+                </div>
+              ) : history.length === 0 ? (
+                <EmptyState
+                  title="No activity available"
+                  description="No vendor history events were returned."
+                />
+              ) : (
+                <div className="space-y-4">
+                  {history.map((item, index) => (
+                    <div
+                      key={`${item.sequence}-${index}`}
+                      className="flex gap-4 rounded-xl border border-gray-100 p-4"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
+                        <History size={19} />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <p className="text-sm font-semibold text-gray-800">
+                            {formatStatus(item.event)}
+                          </p>
+
+                          <span className="text-xs text-gray-400">
+                            {formatDate(item.created_at)}
+                          </span>
+                        </div>
+
+                        <p className="mt-2 text-xs text-gray-500">
+                          {item.before
+                            ? `Previous: ${formatStatus(item.before)}`
+                            : "Initial event"}
+                          {item.after
+                            ? ` → ${formatStatus(item.after)}`
+                            : ""}
+                        </p>
+
+                        {item.reason && (
+                          <p className="mt-2 text-xs text-gray-500">
+                            Reason: {item.reason}
+                          </p>
+                        )}
+
+                        <p className="mt-2 text-xs text-gray-400">
+                          Sequence: {item.sequence} · Actor ID:{" "}
+                          {item.actor_id ?? "—"}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Products */}
+          {activeTab === "Products" && (
+            <EmptyState
+              title="Vendor-specific product listing not connected"
+              description="The current API contract does not provide a confirmed vendor-scoped product listing for this page."
+            />
+          )}
+
+          {/* Orders */}
+          {activeTab === "Orders" && (
+            <EmptyState
+              title="Vendor-specific orders not connected"
+              description="A confirmed vendor-scoped order endpoint is needed to show this vendor's orders."
+            />
           )}
 
           {/* Payments */}
           {activeTab === "Payments" && (
             <div>
-              <h3 className="mb-5 font-bold text-gray-900">Payment & Payout Summary</h3>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl bg-gray-50 p-5">
-                  <p className="text-sm text-gray-500">Gross Revenue</p>
-                  <p className="mt-2 text-xl font-bold text-gray-900">{vendor.revenue}</p>
-                </div>
-                <div className="rounded-xl bg-red-50 p-5">
-                  <p className="text-sm text-gray-500">Platform Commission</p>
-                  <p className="mt-2 text-xl font-bold text-red-600">{vendor.commission}</p>
-                </div>
-                <div className="rounded-xl bg-green-50 p-5">
-                  <p className="text-sm text-gray-500">Vendor Earnings</p>
-                  <p className="mt-2 text-xl font-bold text-green-700">{vendor.payout}</p>
-                </div>
-              </div>
+              <h3 className="mb-5 font-bold text-gray-900">
+                Payment & Payout Summary
+              </h3>
 
-              <div className="mt-6 rounded-lg border border-dashed border-gray-200 p-6 text-center">
-                <Wallet size={30} className="mx-auto text-gray-300" />
-                <p className="mt-3 text-sm font-semibold text-gray-700">Payout history will appear here</p>
+              <div className="rounded-xl border border-dashed border-gray-200 p-8 text-center">
+                <Wallet size={32} className="mx-auto text-gray-300" />
+
+                <p className="mt-3 text-sm font-semibold text-gray-700">
+                  Payout data is not available yet
+                </p>
+
                 <p className="mt-1 text-xs text-gray-400">
-                  Connect the payout API to display actual transactions.
+                  Vendor payout ledger, settlement history and transfer
+                  details require a payout API.
                 </p>
               </div>
             </div>

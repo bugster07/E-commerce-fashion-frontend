@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -12,54 +12,11 @@ import {
   Percent,
   CheckCircle2,
   IndianRupee,
+  RefreshCw,
 } from "lucide-react";
+import { apiRequest } from "@/lib/api";
 
-const initialTaxRates = [
-  {
-    id: 1,
-    name: "GST 5%",
-    code: "GST5",
-    percentage: 5,
-    region: "India",
-    type: "GST",
-    description: "Essential goods",
-    inclusive: false,
-    status: "Active",
-  },
-  {
-    id: 2,
-    name: "GST 12%",
-    code: "GST12",
-    percentage: 12,
-    region: "India",
-    type: "GST",
-    description: "Processed food and other goods",
-    inclusive: false,
-    status: "Active",
-  },
-  {
-    id: 3,
-    name: "GST 18%",
-    code: "GST18",
-    percentage: 18,
-    region: "India",
-    type: "GST",
-    description: "Standard goods and services",
-    inclusive: true,
-    status: "Active",
-  },
-  {
-    id: 4,
-    name: "GST 28%",
-    code: "GST28",
-    percentage: 28,
-    region: "India",
-    type: "GST",
-    description: "Luxury and specified goods",
-    inclusive: false,
-    status: "Inactive",
-  },
-];
+const TAX_RATES_API = "catalog/tax-rates/";
 
 const inputClass =
   "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-100";
@@ -67,117 +24,259 @@ const inputClass =
 const emptyForm = {
   name: "",
   code: "",
-  percentage: "",
-  region: "India",
-  type: "GST",
-  description: "",
-  inclusive: false,
-  status: "Active",
+  rate_percentage: "",
+  hsn_sac_code: "",
+  is_active: true,
 };
 
+function getList(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.results)) return data.results;
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.data?.results)) return data.data.results;
+  return [];
+}
+
+function getErrorMessage(error) {
+  const data = error?.data;
+
+  if (typeof data === "string") return data;
+
+  if (data && typeof data === "object") {
+    return Object.entries(data)
+      .map(([key, value]) => {
+        const message = Array.isArray(value)
+          ? value.join(", ")
+          : typeof value === "string"
+            ? value
+            : JSON.stringify(value);
+
+        return `${key}: ${message}`;
+      })
+      .join(" | ");
+  }
+
+  return error?.message || "Something went wrong. Please try again.";
+}
+
+function normalizeRate(rate) {
+  return {
+    id: rate.id,
+    name: rate.name || "",
+    code: rate.code || "",
+    rate_percentage: rate.rate_percentage ?? "0",
+    hsn_sac_code: rate.hsn_sac_code || "",
+    is_active: Boolean(rate.is_active),
+  };
+}
+
+function Field({ label, children }) {
+  return (
+    <div>
+      <label className="mb-2 block text-sm font-semibold text-gray-700">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function StatCard({ title, value, icon: Icon }) {
+  return (
+    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-gray-500">{title}</p>
+        <div className="rounded-xl bg-red-50 p-2.5 text-red-600">
+          <Icon size={20} />
+        </div>
+      </div>
+      <p className="mt-3 text-2xl font-bold text-gray-900">{value}</p>
+    </div>
+  );
+}
+
 export default function TaxRatesPage() {
-  const [taxRates, setTaxRates] = useState(initialTaxRates);
+  const [taxRates, setTaxRates] = useState([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+
+  const [error, setError] = useState("");
+  const [modalError, setModalError] = useState("");
+
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
 
-  const filteredRates = taxRates.filter((rate) => {
-    const matchesSearch =
-      `${rate.name} ${rate.code} ${rate.region}`
+  const fetchTaxRates = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await apiRequest(
+        `${TAX_RATES_API}?page_size=100&ordering=name`
+      );
+
+      setTaxRates(getList(response).map(normalizeRate));
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchTaxRates();
+  }, [fetchTaxRates]);
+
+  const filteredRates = useMemo(() => {
+    return taxRates.filter((rate) => {
+      const matchesSearch = [
+        rate.name,
+        rate.code,
+        rate.hsn_sac_code,
+      ]
+        .join(" ")
         .toLowerCase()
         .includes(search.toLowerCase());
 
-    const matchesFilter =
-      filter === "All" || rate.status === filter;
+      const matchesFilter =
+        filter === "All" ||
+        (filter === "Active" && rate.is_active) ||
+        (filter === "Inactive" && !rate.is_active);
 
-    return matchesSearch && matchesFilter;
-  });
+      return matchesSearch && matchesFilter;
+    });
+  }, [taxRates, search, filter]);
 
-  const openModal = (rate = null) => {
-    setEditing(rate);
-    setForm(rate ? { ...rate } : { ...emptyForm });
-    setModal(true);
-  };
+  const activeCount = taxRates.filter((rate) => rate.is_active).length;
 
-  const closeModal = () => {
-    setModal(false);
-    setEditing(null);
-    setForm({ ...emptyForm });
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    const percentage = Number(form.percentage);
-    const cleanCode = form.code.trim().toUpperCase();
-
-    if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
-      alert("Please enter a valid tax percentage between 0 and 100.");
-      return;
-    }
-
-    const duplicateCode = taxRates.some(
-      (rate) =>
-        rate.code.toLowerCase() === cleanCode.toLowerCase() &&
-        rate.id !== editing?.id
-    );
-
-    if (duplicateCode) {
-      alert("This tax code already exists.");
-      return;
-    }
-
-    const updatedRate = {
-      ...form,
-      code: cleanCode,
-      percentage,
-    };
-
-    if (editing) {
-      setTaxRates((prev) =>
-        prev.map((rate) =>
-          rate.id === editing.id
-            ? { ...updatedRate, id: rate.id }
-            : rate
-        )
-      );
-    } else {
-      setTaxRates((prev) => [
-        ...prev,
-        { ...updatedRate, id: Date.now() },
-      ]);
-    }
-
-    closeModal();
-  };
-
-  const deleteRate = (id) => {
-    if (window.confirm("Are you sure you want to delete this tax rate?")) {
-      setTaxRates((prev) =>
-        prev.filter((rate) => rate.id !== id)
-      );
-    }
-  };
-
-  const activeCount = taxRates.filter(
-    (rate) => rate.status === "Active"
-  ).length;
+  const inactiveCount = taxRates.length - activeCount;
 
   const averageTax =
     taxRates.length > 0
       ? (
           taxRates.reduce(
-            (total, rate) => total + Number(rate.percentage),
+            (total, rate) =>
+              total + Number(rate.rate_percentage || 0),
             0
           ) / taxRates.length
         ).toFixed(1)
       : "0";
 
+  const openModal = (rate = null) => {
+    setEditing(rate);
+    setModalError("");
+
+    setForm(
+      rate
+        ? {
+            name: rate.name,
+            code: rate.code,
+            rate_percentage: String(rate.rate_percentage),
+            hsn_sac_code: rate.hsn_sac_code,
+            is_active: rate.is_active,
+          }
+        : { ...emptyForm }
+    );
+
+    setModal(true);
+  };
+
+  const closeModal = () => {
+    if (saving) return;
+
+    setModal(false);
+    setEditing(null);
+    setForm({ ...emptyForm });
+    setModalError("");
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setModalError("");
+
+    const percentage = Number(form.rate_percentage);
+    const cleanName = form.name.trim();
+    const cleanCode = form.code.trim().toLowerCase();
+    const cleanHsn = form.hsn_sac_code.trim();
+
+    if (!cleanName) {
+      setModalError("Please enter a tax name.");
+      return;
+    }
+
+    if (
+      !Number.isFinite(percentage) ||
+      percentage < 0 ||
+      percentage > 100
+    ) {
+      setModalError(
+        "Please enter a valid tax percentage between 0 and 100."
+      );
+      return;
+    }
+
+    const payload = {
+      name: cleanName,
+      code: cleanCode,
+      rate_percentage: percentage.toFixed(2),
+      hsn_sac_code: cleanHsn,
+      is_active: Boolean(form.is_active),
+    };
+
+    setSaving(true);
+
+    try {
+      if (editing) {
+        await apiRequest(`${TAX_RATES_API}${editing.id}/`, {
+          method: "PATCH",
+          body: payload,
+        });
+      } else {
+        await apiRequest(TAX_RATES_API, {
+          method: "POST",
+          body: payload,
+        });
+      }
+
+      closeModal();
+      await fetchTaxRates();
+    } catch (err) {
+      setModalError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteRate = async (rate) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${rate.name}"?`
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(rate.id);
+    setError("");
+
+    try {
+      await apiRequest(`${TAX_RATES_API}${rate.id}/`, {
+        method: "DELETE",
+      });
+
+      await fetchTaxRates();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen space-y-6 bg-gray-50 p-4 sm:p-6 lg:p-8">
-
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -189,20 +288,42 @@ export default function TaxRatesPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => openModal()}
-          className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700"
-        >
-          <Plus size={17} />
-          Add Tax Rate
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={fetchTaxRates}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+          >
+            <RefreshCw
+              size={16}
+              className={loading ? "animate-spin" : ""}
+            />
+            Refresh
+          </button>
+
+          <button
+            onClick={() => openModal()}
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700"
+          >
+            <Plus size={17} />
+            Add Tax Rate
+          </button>
+        </div>
       </div>
 
-      {/* Preview Notice */}
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
-        <strong>Preview Mode:</strong> Tax rate changes are stored in
-        temporary frontend state and are not saved to the backend.
-      </div>
+      {/* API Error */}
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <p className="font-semibold">Unable to complete the request</p>
+          <p className="mt-1 break-words">{error}</p>
+          <button
+            onClick={fetchTaxRates}
+            className="mt-2 font-semibold underline"
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* Statistics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -220,7 +341,7 @@ export default function TaxRatesPage() {
 
         <StatCard
           title="Inactive Rates"
-          value={taxRates.length - activeCount}
+          value={inactiveCount}
           icon={Percent}
         />
 
@@ -233,7 +354,6 @@ export default function TaxRatesPage() {
 
       {/* Tax Rate Table */}
       <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-
         <div className="flex flex-col justify-between gap-4 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
           <div>
             <h2 className="font-bold text-gray-900">
@@ -273,116 +393,121 @@ export default function TaxRatesPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left">
-
+          <table className="w-full min-w-[850px] text-left">
             <thead className="bg-gray-50 text-xs uppercase text-gray-500">
               <tr>
                 <th className="px-5 py-4">Tax Name</th>
                 <th className="px-5 py-4">Tax Code</th>
                 <th className="px-5 py-4">Rate</th>
-                <th className="px-5 py-4">Region</th>
-                <th className="px-5 py-4">Tax Type</th>
-                <th className="px-5 py-4">Price Type</th>
+                <th className="px-5 py-4">HSN/SAC Code</th>
                 <th className="px-5 py-4">Status</th>
                 <th className="px-5 py-4 text-right">Actions</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-gray-100">
-              {filteredRates.map((rate) => (
-                <tr
-                  key={rate.id}
-                  className="transition hover:bg-gray-50"
-                >
-                  <td className="px-5 py-4">
-                    <p className="text-sm font-semibold text-gray-900">
-                      {rate.name}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {rate.description}
-                    </p>
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <span className="rounded-lg bg-gray-100 px-2.5 py-1 font-mono text-xs text-gray-700">
-                      {rate.code}
-                    </span>
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <span className="text-sm font-bold text-gray-900">
-                      {rate.percentage}%
-                    </span>
-                  </td>
-
-                  <td className="px-5 py-4 text-sm text-gray-600">
-                    {rate.region}
-                  </td>
-
-                  <td className="px-5 py-4 text-sm text-gray-600">
-                    {rate.type}
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <span className={`rounded-full px-3 py-1 text-xs font-medium ${
-                      rate.inclusive
-                        ? "bg-blue-50 text-blue-700"
-                        : "bg-purple-50 text-purple-700"
-                    }`}>
-                      {rate.inclusive ? "Inclusive" : "Exclusive"}
-                    </span>
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                      rate.status === "Active"
-                        ? "bg-green-50 text-green-700"
-                        : "bg-gray-100 text-gray-600"
-                    }`}>
-                      {rate.status}
-                    </span>
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <div className="flex justify-end gap-2">
-                      <button
-                        onClick={() => openModal(rate)}
-                        title="Edit tax rate"
-                        className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Pencil size={16} />
-                      </button>
-
-                      <button
-                        onClick={() => deleteRate(rate.id)}
-                        title="Delete tax rate"
-                        className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredRates.length === 0 && (
+              {loading ? (
                 <tr>
-                  <td colSpan="8" className="p-12 text-center">
-                    <ReceiptIndianRupee
-                      size={32}
-                      className="mx-auto text-gray-300"
+                  <td colSpan="6" className="p-12 text-center">
+                    <RefreshCw
+                      size={25}
+                      className="mx-auto animate-spin text-red-500"
                     />
-                    <p className="mt-3 text-sm font-semibold text-gray-700">
-                      No tax rates found
-                    </p>
-                    <p className="mt-1 text-xs text-gray-500">
-                      Try changing your search or filters.
+                    <p className="mt-3 text-sm text-gray-500">
+                      Loading tax rates...
                     </p>
                   </td>
                 </tr>
+              ) : (
+                <>
+                  {filteredRates.map((rate) => (
+                    <tr
+                      key={rate.id}
+                      className="transition hover:bg-gray-50"
+                    >
+                      <td className="px-5 py-4">
+                        <p className="text-sm font-semibold text-gray-900">
+                          {rate.name}
+                        </p>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span className="rounded-lg bg-gray-100 px-2.5 py-1 font-mono text-xs text-gray-700">
+                          {rate.code || "—"}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span className="text-sm font-bold text-gray-900">
+                          {Number(rate.rate_percentage).toFixed(2)}%
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-gray-600">
+                        {rate.hsn_sac_code || "—"}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                            rate.is_active
+                              ? "bg-green-50 text-green-700"
+                              : "bg-gray-100 text-gray-600"
+                          }`}
+                        >
+                          {rate.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => openModal(rate)}
+                            title="Edit tax rate"
+                            className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Pencil size={16} />
+                          </button>
+
+                          <button
+                            onClick={() => deleteRate(rate)}
+                            disabled={deletingId === rate.id}
+                            title="Delete tax rate"
+                            className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                          >
+                            {deletingId === rate.id ? (
+                              <RefreshCw
+                                size={16}
+                                className="animate-spin"
+                              />
+                            ) : (
+                              <Trash2 size={16} />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+
+                  {filteredRates.length === 0 && (
+                    <tr>
+                      <td colSpan="6" className="p-12 text-center">
+                        <ReceiptIndianRupee
+                          size={32}
+                          className="mx-auto text-gray-300"
+                        />
+                        <p className="mt-3 text-sm font-semibold text-gray-700">
+                          No tax rates found
+                        </p>
+                        <p className="mt-1 text-xs text-gray-500">
+                          Try changing your search or filters.
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
-
           </table>
         </div>
       </section>
@@ -400,22 +525,30 @@ export default function TaxRatesPage() {
                   {editing ? "Edit Tax Rate" : "Add Tax Rate"}
                 </h3>
                 <p className="mt-1 text-xs text-gray-500">
-                  Configure tax details and pricing preferences.
+                  Configure tax details for your products.
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={closeModal}
+                disabled={saving}
                 className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
               >
                 <X size={20} />
               </button>
             </div>
 
+            {modalError && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {modalError}
+              </div>
+            )}
+
             <Field label="Tax Name">
               <input
                 required
+                maxLength={120}
                 value={form.name}
                 onChange={(e) =>
                   setForm({ ...form, name: e.target.value })
@@ -425,15 +558,20 @@ export default function TaxRatesPage() {
               />
             </Field>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Tax Code">
                 <input
-                  required
+                  maxLength={60}
                   value={form.code}
                   onChange={(e) =>
-                    setForm({ ...form, code: e.target.value.toUpperCase() })
+                    setForm({
+                      ...form,
+                      code: e.target.value
+                        .toLowerCase()
+                        .replace(/[^a-z0-9_-]/g, ""),
+                    })
                   }
-                  placeholder="GST18"
+                  placeholder="gst_18"
                   className={inputClass}
                 />
               </Field>
@@ -445,85 +583,47 @@ export default function TaxRatesPage() {
                   min="0"
                   max="100"
                   step="0.01"
-                  value={form.percentage}
+                  value={form.rate_percentage}
                   onChange={(e) =>
-                    setForm({ ...form, percentage: e.target.value })
+                    setForm({
+                      ...form,
+                      rate_percentage: e.target.value,
+                    })
                   }
-                  placeholder="18"
+                  placeholder="18.00"
                   className={inputClass}
                 />
               </Field>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Region">
-                <select
-                  value={form.region}
-                  onChange={(e) =>
-                    setForm({ ...form, region: e.target.value })
-                  }
-                  className={inputClass}
-                >
-                  <option>India</option>
-                  <option>International</option>
-                </select>
-              </Field>
-
-              <Field label="Tax Type">
-                <select
-                  value={form.type}
-                  onChange={(e) =>
-                    setForm({ ...form, type: e.target.value })
-                  }
-                  className={inputClass}
-                >
-                  <option>GST</option>
-                  <option>IGST</option>
-                  <option>CGST</option>
-                  <option>SGST</option>
-                  <option>Other</option>
-                </select>
-              </Field>
-            </div>
-
-            <Field label="Description">
-              <textarea
-                rows={3}
-                value={form.description}
+            <Field label="HSN/SAC Code (Optional)">
+              <input
+                maxLength={20}
+                value={form.hsn_sac_code}
                 onChange={(e) =>
-                  setForm({ ...form, description: e.target.value })
+                  setForm({
+                    ...form,
+                    hsn_sac_code: e.target.value,
+                  })
                 }
-                placeholder="Enter tax description..."
+                placeholder="Enter HSN/SAC code"
                 className={inputClass}
               />
             </Field>
 
-            <Field label="Price Configuration">
+            <Field label="Status">
               <select
-                value={form.inclusive ? "inclusive" : "exclusive"}
+                value={form.is_active ? "active" : "inactive"}
                 onChange={(e) =>
                   setForm({
                     ...form,
-                    inclusive: e.target.value === "inclusive",
+                    is_active: e.target.value === "active",
                   })
                 }
                 className={inputClass}
               >
-                <option value="exclusive">Tax Exclusive</option>
-                <option value="inclusive">Tax Inclusive</option>
-              </select>
-            </Field>
-
-            <Field label="Status">
-              <select
-                value={form.status}
-                onChange={(e) =>
-                  setForm({ ...form, status: e.target.value })
-                }
-                className={inputClass}
-              >
-                <option>Active</option>
-                <option>Inactive</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
               </select>
             </Field>
 
@@ -531,48 +631,30 @@ export default function TaxRatesPage() {
               <button
                 type="button"
                 onClick={closeModal}
-                className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                disabled={saving}
+                className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
                 Cancel
               </button>
 
               <button
                 type="submit"
-                className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
               >
-                {editing ? "Update Tax Rate" : "Save Tax Rate"}
+                {saving && (
+                  <RefreshCw size={15} className="animate-spin" />
+                )}
+                {saving
+                  ? "Saving..."
+                  : editing
+                    ? "Update Tax Rate"
+                    : "Save Tax Rate"}
               </button>
             </div>
           </form>
         </div>
       )}
-
     </div>
   );
 }
-
-function Field({ label, children }) {
-  return (
-    <div>
-      <label className="mb-2 block text-sm font-semibold text-gray-700">
-        {label}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-function StatCard({ title, value, icon: Icon }) {
-  return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">{title}</p>
-        <div className="rounded-xl bg-red-50 p-2.5 text-red-600">
-          <Icon size={20} />
-        </div>
-      </div>
-      <p className="mt-3 text-2xl font-bold text-gray-900">{value}</p>
-    </div>
-  );
-}
-5

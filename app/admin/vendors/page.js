@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -9,110 +9,186 @@ import {
   CheckCircle2,
   Clock,
   XCircle,
-  MoreHorizontal,
   Eye,
   Check,
+  Ban,
+  RefreshCw,
+  Loader2,
   X,
-  Filter,
-  Download,
 } from "lucide-react";
-
-const initialVendors = [
-  {
-    id: "VEN-001",
-    name: "Urban Threads",
-    owner: "Rahul Sharma",
-    email: "urban@example.com",
-    category: "Fashion & Apparel",
-    date: "Dec 20, 2026",
-    revenue: "₹1,25,000",
-    status: "Approved",
-    initials: "UT",
-  },
-  {
-    id: "VEN-002",
-    name: "Style Avenue",
-    owner: "Priya Verma",
-    email: "style@example.com",
-    category: "Women's Fashion",
-    date: "Dec 22, 2026",
-    revenue: "₹85,000",
-    status: "Pending",
-    initials: "SA",
-  },
-  {
-    id: "VEN-003",
-    name: "Tech Zone",
-    owner: "Amit Gupta",
-    email: "tech@example.com",
-    category: "Electronics",
-    date: "Dec 23, 2026",
-    revenue: "₹2,10,000",
-    status: "Approved",
-    initials: "TZ",
-  },
-  {
-    id: "VEN-004",
-    name: "Fashion Hub",
-    owner: "Sneha Singh",
-    email: "fashion@example.com",
-    category: "Clothing",
-    date: "Dec 24, 2026",
-    revenue: "₹0",
-    status: "Pending",
-    initials: "FH",
-  },
-  {
-    id: "VEN-005",
-    name: "Home Essentials",
-    owner: "Karan Mehta",
-    email: "home@example.com",
-    category: "Home & Living",
-    date: "Dec 25, 2026",
-    revenue: "₹45,000",
-    status: "Rejected",
-    initials: "HE",
-  },
-];
+import { apiRequest } from "@/lib/api";
 
 const statusStyles = {
-  Approved: "bg-green-50 text-green-700",
-  Pending: "bg-orange-50 text-orange-700",
-  Rejected: "bg-red-50 text-red-600",
+  ACTIVE: "bg-green-50 text-green-700",
+  PENDING: "bg-orange-50 text-orange-700",
+  SUSPENDED: "bg-red-50 text-red-600",
+  HOLD: "bg-amber-50 text-amber-700",
 };
 
+const kycStyles = {
+  APPROVED: "bg-green-50 text-green-700",
+  SUBMITTED: "bg-orange-50 text-orange-700",
+  REVIEWING: "bg-blue-50 text-blue-700",
+  CHANGES_REQUESTED: "bg-amber-50 text-amber-700",
+  REJECTED: "bg-red-50 text-red-600",
+  DRAFT: "bg-gray-100 text-gray-600",
+  WITHDRAWN: "bg-gray-100 text-gray-600",
+};
+
+const tabs = [
+  { label: "All Vendors", value: "ALL" },
+  { label: "Pending", value: "PENDING" },
+  { label: "Active", value: "ACTIVE" },
+  { label: "Suspended", value: "SUSPENDED" },
+  { label: "On Hold", value: "HOLD" },
+];
+
+function formatDate(date) {
+  if (!date) return "—";
+
+  return new Date(date).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatStatus(status) {
+  if (!status) return "Unknown";
+
+  return status
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function StatCard({ title, value, icon: Icon, color }) {
+  return (
+    <div className="rounded-2xl border border-gray-100 bg-white p-5 transition-shadow hover:shadow-md">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-gray-500">{title}</p>
+        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}>
+          <Icon size={20} />
+        </div>
+      </div>
+
+      <h2 className="mt-4 text-3xl font-bold text-gray-900">
+        {value}
+      </h2>
+    </div>
+  );
+}
+
 export default function VendorsPage() {
-  const [vendors, setVendors] = useState(initialVendors);
-  const [activeTab, setActiveTab] = useState("All Vendors");
+  const [vendors, setVendors] = useState([]);
+  const [activeTab, setActiveTab] = useState("ALL");
   const [search, setSearch] = useState("");
 
-  const counts = {
-    all: vendors.length,
-    approved: vendors.filter((v) => v.status === "Approved").length,
-    pending: vendors.filter((v) => v.status === "Pending").length,
-    rejected: vendors.filter((v) => v.status === "Rejected").length,
-  };
+  const [loading, setLoading] = useState(true);
+  const [actionId, setActionId] = useState(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  const filteredVendors = vendors.filter((vendor) => {
-    const matchesTab =
-      activeTab === "All Vendors" || vendor.status === activeTab;
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [nextPage, setNextPage] = useState(null);
+  const [previousPage, setPreviousPage] = useState(null);
 
-    const searchTerm = search.toLowerCase();
+  const getErrorMessage = (err) =>
+    err?.response?.data?.detail ||
+    err?.message ||
+    "Something went wrong. Please try again.";
 
-    const matchesSearch =
-      vendor.name.toLowerCase().includes(searchTerm) ||
-      vendor.owner.toLowerCase().includes(searchTerm) ||
-      vendor.email.toLowerCase().includes(searchTerm);
+  const fetchVendors = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-    return matchesTab && matchesSearch;
-  });
+      const params = new URLSearchParams({
+        page: String(page),
+        page_size: "20",
+        ordering: "-created_at",
+      });
 
-  const updateStatus = (id, status) => {
-    setVendors((prev) =>
-      prev.map((vendor) =>
-        vendor.id === id ? { ...vendor, status } : vendor
-      )
-    );
+      if (search.trim()) {
+        params.set("search", search.trim());
+      }
+
+      if (activeTab !== "ALL") {
+        params.set("status", activeTab);
+      }
+
+      const response = await apiRequest(
+        `/admin/vendors/?${params.toString()}`
+      );
+
+      const results = response?.results || [];
+
+      setVendors(Array.isArray(results) ? results : []);
+      setTotalCount(response?.count ?? results.length);
+      setNextPage(response?.next ?? null);
+      setPreviousPage(response?.previous ?? null);
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setVendors([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, search, activeTab]);
+
+  useEffect(() => {
+    fetchVendors();
+  }, [fetchVendors]);
+
+  const counts = useMemo(() => {
+    return {
+      all: totalCount,
+      pending: vendors.filter((v) => v.status === "PENDING").length,
+      active: vendors.filter((v) => v.status === "ACTIVE").length,
+      suspended: vendors.filter((v) => v.status === "SUSPENDED").length,
+    };
+  }, [vendors, totalCount]);
+
+  const updateAction = async (vendor, action) => {
+    const isActivate = action === "activate";
+
+    if (
+      !isActivate &&
+      !window.confirm(`Suspend ${vendor.store_name}?`)
+    ) {
+      return;
+    }
+
+    try {
+      setActionId(vendor.id);
+      setError("");
+      setSuccess("");
+
+      const path = isActivate
+        ? `/admin/vendors/${vendor.id}/activate/`
+        : `/admin/vendors/${vendor.id}/suspend/`;
+
+      const payload = isActivate
+        ? {}
+        : { reason_code: "POLICY_REVIEW" };
+
+      await apiRequest(path, {
+        method: "POST",
+        body: payload,
+      });
+
+      setSuccess(
+        isActivate
+          ? `${vendor.store_name} activated successfully.`
+          : `${vendor.store_name} suspended successfully.`
+      );
+
+      await fetchVendors();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setActionId(null);
+    }
   };
 
   const stats = [
@@ -123,8 +199,8 @@ export default function VendorsPage() {
       color: "bg-red-50 text-red-600",
     },
     {
-      title: "Approved Vendors",
-      value: counts.approved,
+      title: "Active Vendors",
+      value: counts.active,
       icon: CheckCircle2,
       color: "bg-green-50 text-green-600",
     },
@@ -135,8 +211,8 @@ export default function VendorsPage() {
       color: "bg-orange-50 text-orange-600",
     },
     {
-      title: "Rejected Vendors",
-      value: counts.rejected,
+      title: "Suspended Vendors",
+      value: counts.suspended,
       icon: XCircle,
       color: "bg-red-50 text-red-600",
     },
@@ -156,38 +232,43 @@ export default function VendorsPage() {
           </p>
         </div>
 
-        <button className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700">
-          <Download size={17} />
-          Export Vendors
+        <button
+          onClick={fetchVendors}
+          disabled={loading}
+          className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+        >
+          <RefreshCw
+            size={17}
+            className={loading ? "animate-spin" : ""}
+          />
+          Refresh
         </button>
       </div>
 
+      {/* Alerts */}
+      {error && (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <span>{error}</span>
+          <button onClick={() => setError("")}>
+            <X size={17} />
+          </button>
+        </div>
+      )}
+
+      {success && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          <span>{success}</span>
+          <button onClick={() => setSuccess("")}>
+            <X size={17} />
+          </button>
+        </div>
+      )}
+
       {/* Stats */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
-
-          return (
-            <div
-              key={stat.title}
-              className="rounded-2xl border border-gray-100 bg-white p-5 transition-shadow hover:shadow-md"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-gray-500">{stat.title}</p>
-
-                <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${stat.color}`}
-                >
-                  <Icon size={20} />
-                </div>
-              </div>
-
-              <h2 className="mt-4 text-3xl font-bold text-gray-900">
-                {stat.value}
-              </h2>
-            </div>
-          );
-        })}
+        {stats.map((stat) => (
+          <StatCard key={stat.title} {...stat} />
+        ))}
       </div>
 
       {/* Vendor Table */}
@@ -198,10 +279,10 @@ export default function VendorsPage() {
           </h2>
 
           <p className="mt-1 text-sm text-gray-400">
-            View and manage all registered marketplace vendors.
+            View and manage registered marketplace vendors.
           </p>
 
-          {/* Search and Filters */}
+          {/* Search */}
           <div className="mt-6 flex flex-wrap justify-between gap-3">
             <div className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 focus-within:border-red-300 sm:max-w-sm">
               <Search size={18} className="text-gray-400" />
@@ -209,196 +290,212 @@ export default function VendorsPage() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search vendors..."
                 className="w-full text-sm text-gray-700 outline-none"
               />
             </div>
-
-            <button className="flex items-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-sm text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600">
-              <Filter size={17} />
-              Filters
-            </button>
           </div>
 
           {/* Tabs */}
           <div className="mt-7 flex gap-6 overflow-x-auto border-b border-gray-100">
-            {["All Vendors", "Approved", "Pending", "Rejected"].map(
-              (tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium transition ${
-                    activeTab === tab
-                      ? "border-red-600 text-red-600"
-                      : "border-transparent text-gray-500 hover:text-gray-800"
-                  }`}
-                >
-                  {tab}
-
-                  <span className="ml-2 text-xs text-gray-400">
-                    {tab === "All Vendors"
-                      ? counts.all
-                      : tab === "Approved"
-                        ? counts.approved
-                        : tab === "Pending"
-                          ? counts.pending
-                          : counts.rejected}
-                  </span>
-                </button>
-              )
-            )}
+            {tabs.map((tab) => (
+              <button
+                key={tab.value}
+                onClick={() => {
+                  setActiveTab(tab.value);
+                  setPage(1);
+                }}
+                className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium transition ${
+                  activeTab === tab.value
+                    ? "border-red-600 text-red-600"
+                    : "border-transparent text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Table */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left">
+          <table className="w-full min-w-[850px] text-left">
             <thead className="bg-gray-50">
               <tr className="text-xs text-gray-500">
                 <th className="px-6 py-4 font-medium">Vendor</th>
-                <th className="px-6 py-4 font-medium">Owner</th>
-                <th className="px-6 py-4 font-medium">Category</th>
+                <th className="px-6 py-4 font-medium">Commission</th>
                 <th className="px-6 py-4 font-medium">Join Date</th>
-                <th className="px-6 py-4 font-medium">Revenue</th>
+                <th className="px-6 py-4 font-medium">KYC Status</th>
                 <th className="px-6 py-4 font-medium">Status</th>
                 <th className="px-6 py-4 font-medium">Actions</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-gray-100">
-              {filteredVendors.map((vendor) => (
-                <tr
-                  key={vendor.id}
-                  className="transition hover:bg-gray-50"
-                >
-                  {/* Vendor */}
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-sm font-semibold text-red-600">
-                        {vendor.initials}
-                      </div>
-
-                      <div>
-                        <p className="text-sm font-semibold text-gray-800">
-                          {vendor.name}
-                        </p>
-
-                        <p className="mt-1 text-xs text-gray-400">
-                          {vendor.id}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-
-                  {/* Owner */}
-                  <td className="px-6 py-4">
-                    <p className="text-sm text-gray-700">
-                      {vendor.owner}
+              {loading ? (
+                <tr>
+                  <td colSpan="6" className="py-14 text-center">
+                    <Loader2 className="mx-auto animate-spin text-red-600" />
+                    <p className="mt-3 text-sm text-gray-500">
+                      Loading vendors...
                     </p>
-
-                    <p className="mt-1 text-xs text-gray-400">
-                      {vendor.email}
-                    </p>
-                  </td>
-
-                  {/* Category */}
-                  <td className="px-6 py-4 text-sm text-gray-600">
-                    {vendor.category}
-                  </td>
-
-                  {/* Join Date */}
-                  <td className="px-6 py-4 text-sm text-gray-500">
-                    {vendor.date}
-                  </td>
-
-                  {/* Revenue */}
-                  <td className="px-6 py-4 text-sm font-semibold text-gray-800">
-                    {vendor.revenue}
-                  </td>
-
-                  {/* Status */}
-                  <td className="px-6 py-4">
-                    <span
-                      className={`rounded-full px-3 py-1.5 text-xs font-medium ${statusStyles[vendor.status]}`}
-                    >
-                      {vendor.status}
-                    </span>
-                  </td>
-
-                  {/* Actions */}
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      {/* View Vendor Details */}
-                      <Link
-                        href={`/admin/vendors/${Number(
-                          vendor.id.split("-")[1]
-                        )}`}
-                        title="View vendor details"
-                        aria-label={`View ${vendor.name} details`}
-                        className="rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Eye size={17} />
-                      </Link>
-
-                      {/* Approve / Reject */}
-                      {vendor.status === "Pending" && (
-                        <>
-                          <button
-                            title="Approve vendor"
-                            onClick={() =>
-                              updateStatus(vendor.id, "Approved")
-                            }
-                            className="rounded-lg p-2 text-green-600 transition hover:bg-green-50"
-                          >
-                            <Check size={17} />
-                          </button>
-
-                          <button
-                            title="Reject vendor"
-                            onClick={() =>
-                              updateStatus(vendor.id, "Rejected")
-                            }
-                            className="rounded-lg p-2 text-red-500 transition hover:bg-red-50"
-                          >
-                            <X size={17} />
-                          </button>
-                        </>
-                      )}
-
-                      <button
-                        title="More options"
-                        className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100"
-                      >
-                        <MoreHorizontal size={18} />
-                      </button>
-                    </div>
                   </td>
                 </tr>
-              ))}
-
-              {/* Empty State */}
-              {filteredVendors.length === 0 && (
+              ) : vendors.length === 0 ? (
                 <tr>
                   <td
-                    colSpan="7"
+                    colSpan="6"
                     className="py-12 text-center text-sm text-gray-400"
                   >
                     No vendors found.
                   </td>
                 </tr>
+              ) : (
+                vendors.map((vendor) => (
+                  <tr
+                    key={vendor.id}
+                    className="transition hover:bg-gray-50"
+                  >
+                    {/* Vendor */}
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-sm font-semibold text-red-600">
+                          {(vendor.store_name || "V")
+                            .slice(0, 2)
+                            .toUpperCase()}
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-semibold text-gray-800">
+                            {vendor.store_name || "Unnamed Store"}
+                          </p>
+
+                          <p className="mt-1 text-xs text-gray-400">
+                            {vendor.slug || vendor.id}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Commission */}
+                    <td className="px-6 py-4 text-sm text-gray-700">
+                      {vendor.commission_rate != null
+                        ? `${vendor.commission_rate}%`
+                        : "—"}
+                    </td>
+
+                    {/* Join Date */}
+                    <td className="px-6 py-4 text-sm text-gray-500">
+                      {formatDate(vendor.created_at)}
+                    </td>
+
+                    {/* KYC */}
+                    <td className="px-6 py-4">
+                      <span
+                        className={`rounded-full px-3 py-1.5 text-xs font-medium ${
+                          kycStyles[vendor.kyc_status] ||
+                          "bg-gray-100 text-gray-600"
+                        }`}
+                      >
+                        {formatStatus(vendor.kyc_status)}
+                      </span>
+                    </td>
+
+                    {/* Status */}
+                    <td className="px-6 py-4">
+                      <span
+                        className={`rounded-full px-3 py-1.5 text-xs font-medium ${
+                          statusStyles[vendor.status] ||
+                          "bg-gray-100 text-gray-600"
+                        }`}
+                      >
+                        {formatStatus(vendor.status)}
+                      </span>
+                    </td>
+
+                    {/* Actions */}
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/admin/vendors/${vendor.id}`}
+                          title="View vendor details"
+                          aria-label={`View ${vendor.store_name} details`}
+                          className="rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Eye size={17} />
+                        </Link>
+
+                        {vendor.status === "PENDING" && (
+                          <button
+                            title="Activate vendor"
+                            onClick={() =>
+                              updateAction(vendor, "activate")
+                            }
+                            disabled={actionId === vendor.id}
+                            className="rounded-lg p-2 text-green-600 transition hover:bg-green-50 disabled:opacity-50"
+                          >
+                            {actionId === vendor.id ? (
+                              <Loader2 size={17} className="animate-spin" />
+                            ) : (
+                              <Check size={17} />
+                            )}
+                          </button>
+                        )}
+
+                        {["PENDING", "ACTIVE", "HOLD"].includes(
+                          vendor.status
+                        ) && (
+                          <button
+                            title="Suspend vendor"
+                            onClick={() =>
+                              updateAction(vendor, "suspend")
+                            }
+                            disabled={actionId === vendor.id}
+                            className="rounded-lg p-2 text-red-500 transition hover:bg-red-50 disabled:opacity-50"
+                          >
+                            <Ban size={17} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4">
+        {/* Footer / Pagination */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-6 py-4">
           <p className="text-xs text-gray-400">
-            Showing {filteredVendors.length} of {vendors.length} vendors
+            Showing {vendors.length} records · Total {totalCount} vendors
           </p>
 
-          <p className="text-xs text-gray-400">Demo data</p>
+          <div className="flex items-center gap-2">
+            <button
+              disabled={!previousPage || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Previous
+            </button>
+
+            <span className="px-2 text-xs text-gray-500">
+              Page {page}
+            </span>
+
+            <button
+              disabled={!nextPage || loading}
+              onClick={() => setPage((p) => p + 1)}
+              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
         </div>
       </div>
     </div>

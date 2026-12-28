@@ -1,6 +1,7 @@
 
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -13,148 +14,14 @@ import {
   CheckCircle2,
   Clock3,
   Printer,
-  Download,
   Phone,
   Mail,
-  CalendarDays,
   IndianRupee,
+  RefreshCw,
+  AlertCircle,
+  FileText,
 } from "lucide-react";
-
-const demoOrders = {
-  "STY-1048": {
-    id: "STY-1048",
-    date: "27 December 2026",
-    status: "Delivered",
-    payment: "Paid",
-    method: "UPI",
-    customer: {
-      name: "Aarav Sharma",
-      email: "aarav@gmail.com",
-      phone: "+91 98765 43210",
-    },
-    address: {
-      name: "Aarav Sharma",
-      street: "House No. 24, Civil Lines",
-      city: "Jhansi",
-      state: "Uttar Pradesh",
-      pincode: "284001",
-    },
-    items: [
-      {
-        id: 1,
-        name: "Oversized Cotton Tee",
-        variant: "Ivory / XL",
-        sku: "STY-TEE-001",
-        price: 999,
-        quantity: 1,
-      },
-      {
-        id: 2,
-        name: "Classic Everyday Cap",
-        variant: "Black / Free Size",
-        sku: "STY-CAP-012",
-        price: 500,
-        quantity: 1,
-      },
-    ],
-    subtotal: 1499,
-    shipping: 0,
-    discount: 0,
-    total: 1499,
-    timeline: [
-      {
-        title: "Order Placed",
-        description: "Customer successfully placed the order.",
-        date: "27 Dec 2026 · 10:30 AM",
-        completed: true,
-      },
-      {
-        title: "Order Confirmed",
-        description: "Order has been confirmed.",
-        date: "27 Dec 2026 · 11:15 AM",
-        completed: true,
-      },
-      {
-        title: "Order Shipped",
-        description: "Package handed over to delivery partner.",
-        date: "28 Dec 2026 · 09:00 AM",
-        completed: true,
-      },
-      {
-        title: "Delivered",
-        description: "Package successfully delivered to customer.",
-        date: "29 Dec 2026 · 02:45 PM",
-        completed: true,
-      },
-    ],
-  },
-};
-
-const fallbackOrder = {
-  id: "STY-1047",
-  date: "26 December 2026",
-  status: "Processing",
-  payment: "Paid",
-  method: "UPI",
-  customer: {
-    name: "Priya Verma",
-    email: "priya@gmail.com",
-    phone: "+91 98765 43211",
-  },
-  address: {
-    name: "Priya Verma",
-    street: "Sector 15, Near Main Market",
-    city: "Noida",
-    state: "Uttar Pradesh",
-    pincode: "201301",
-  },
-  items: [
-    {
-      id: 1,
-      name: "Classic Denim Jacket",
-      variant: "Blue / M",
-      sku: "STY-JKT-018",
-      price: 2899,
-      quantity: 1,
-    },
-  ],
-  subtotal: 2899,
-  shipping: 0,
-  discount: 0,
-  total: 2899,
-  timeline: [
-    {
-      title: "Order Placed",
-      description: "Customer successfully placed the order.",
-      date: "26 Dec 2026 · 10:30 AM",
-      completed: true,
-    },
-    {
-      title: "Order Confirmed",
-      description: "Order has been confirmed.",
-      date: "26 Dec 2026 · 11:15 AM",
-      completed: true,
-    },
-    {
-      title: "Order Processing",
-      description: "Your order is being prepared.",
-      date: "In progress",
-      completed: true,
-    },
-    {
-      title: "Shipped",
-      description: "Waiting for shipment.",
-      date: "Pending",
-      completed: false,
-    },
-    {
-      title: "Delivered",
-      description: "Waiting for delivery.",
-      date: "Pending",
-      completed: false,
-    },
-  ],
-};
+import { apiRequest } from "@/lib/api";
 
 function InfoCard({ title, icon: Icon, children }) {
   return (
@@ -170,24 +37,178 @@ function InfoCard({ title, icon: Icon, children }) {
   );
 }
 
+const statusColors = {
+  PENDING: "bg-amber-50 text-amber-700",
+  CONFIRMED: "bg-blue-50 text-blue-700",
+  PROCESSING: "bg-indigo-50 text-indigo-700",
+  PACKED: "bg-purple-50 text-purple-700",
+  SHIPPED: "bg-sky-50 text-sky-700",
+  DELIVERED: "bg-green-50 text-green-700",
+  CANCELLED: "bg-red-50 text-red-700",
+  EXPIRED: "bg-gray-100 text-gray-600",
+};
+
+const paymentColors = {
+  UNPAID: "bg-amber-50 text-amber-700",
+  PENDING: "bg-amber-50 text-amber-700",
+  PAID: "bg-green-50 text-green-700",
+  FAILED: "bg-red-50 text-red-700",
+  PARTIALLY_REFUNDED: "bg-orange-50 text-orange-700",
+  REFUNDED: "bg-gray-100 text-gray-600",
+};
+
+const formatPrice = (value, currency = "INR") => {
+  const amount = Number(value || 0);
+
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: currency || "INR",
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(amount) ? amount : 0);
+};
+
+const formatDate = (value) => {
+  if (!value) return "Not available";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Not available";
+
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+const humanize = (value) => {
+  if (!value) return "Not available";
+
+  return String(value)
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
 export default function OrderDetailsPage() {
   const params = useParams();
-  const orderId = params.id;
+  const orderId = params?.id;
 
-  const order = demoOrders[orderId] || {
-    ...fallbackOrder,
-    id: orderId || fallbackOrder.id,
+  const [order, setOrder] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const fetchOrderDetails = useCallback(async () => {
+    if (!orderId) return;
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const data = await apiRequest(`/orders/admin/${orderId}/`);
+      setOrder(data);
+    } catch (err) {
+      setError(err?.message || "Unable to load order details.");
+      setOrder(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [orderId]);
+
+  const fetchOrderHistory = useCallback(async () => {
+    if (!orderId) return;
+
+    setHistoryLoading(true);
+
+    try {
+      const data = await apiRequest(
+        `/orders/admin/${orderId}/history/`
+      );
+
+      setHistory(Array.isArray(data) ? data : data?.results || []);
+    } catch (err) {
+      console.error("Order history error:", err);
+      setHistory([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [orderId]);
+
+  useEffect(() => {
+    fetchOrderDetails();
+    fetchOrderHistory();
+  }, [fetchOrderDetails, fetchOrderHistory]);
+
+  const currency = order?.currency || "INR";
+  const financials = order?.financials || {};
+  const items = order?.items || [];
+  const address = order?.shipping_address || null;
+
+  const timeline = history.map((event, index) => ({
+    id: `${event.created_at}-${index}`,
+    title: event.new_status
+      ? humanize(event.new_status)
+      : "Order Updated",
+    description: event.reason || (
+      event.previous_status
+        ? `${humanize(event.previous_status)} → ${humanize(event.new_status)}`
+        : "Order status recorded"
+    ),
+    date: event.created_at,
+    actor: event.changed_by_id,
+  }));
+
+  const handlePrint = () => {
+    window.print();
   };
 
-  const statusColors = {
-    Delivered: "bg-green-50 text-green-700",
-    Processing: "bg-blue-50 text-blue-700",
-    Shipped: "bg-purple-50 text-purple-700",
-    Pending: "bg-amber-50 text-amber-700",
-    Cancelled: "bg-red-50 text-red-700",
-  };
+  if (loading) {
+    return (
+      <div className="flex min-h-[400px] items-center justify-center">
+        <div className="text-center">
+          <RefreshCw className="mx-auto animate-spin text-red-600" size={30} />
+          <p className="mt-3 text-sm text-gray-500">
+            Loading order details...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
-  const formatPrice = (price) => `₹${price.toLocaleString("en-IN")}`;
+  if (error || !order) {
+    return (
+      <div className="space-y-5">
+        <Link
+          href="/admin/orders"
+          className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-red-600"
+        >
+          <ArrowLeft size={17} />
+          Back to Orders
+        </Link>
+
+        <div className="rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
+          <AlertCircle className="mx-auto text-red-500" size={35} />
+          <h2 className="mt-3 text-lg font-bold text-gray-900">
+            Unable to load order
+          </h2>
+          <p className="mt-2 text-sm text-gray-500">
+            {error || "The requested order could not be found."}
+          </p>
+
+          <button
+            onClick={fetchOrderDetails}
+            className="mt-5 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -203,59 +224,49 @@ export default function OrderDetailsPage() {
           </Link>
 
           <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">
-            Order #{order.id}
+            Order #{order.order_number || order.id}
           </h1>
 
           <p className="mt-2 text-sm text-gray-500">
-            Placed on {order.date}
+            Placed on {formatDate(order.placed_at)}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrint}
             className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
           >
             <Printer size={17} />
             Print
           </button>
-
-          <button
-            type="button"
-            onClick={() => alert("Connect invoice download with the API.")}
-            className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
-          >
-            <Download size={17} />
-            Invoice
-          </button>
         </div>
-      </div>
-
-      {/* Demo Notice */}
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        <strong>Preview data:</strong> This order is using sample information.
-        Connect the order details API to display real records.
       </div>
 
       {/* Status Banner */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
         <div>
           <p className="text-sm text-gray-500">Current Order Status</p>
+
           <span
-            className={`mt-2 inline-flex rounded-full px-4 py-2 text-sm font-bold ${statusColors[order.status] || statusColors.Pending}`}
+            className={`mt-2 inline-flex rounded-full px-4 py-2 text-sm font-bold ${
+              statusColors[order.status] || "bg-gray-100 text-gray-700"
+            }`}
           >
-            {order.status}
+            {humanize(order.status)}
           </span>
         </div>
 
         <div className="text-left sm:text-right">
           <p className="text-sm text-gray-500">Order Total</p>
+
           <h2 className="mt-1 text-2xl font-bold text-gray-900">
-            {formatPrice(order.total)}
+            {formatPrice(order.grand_total, currency)}
           </h2>
+
           <p className="mt-1 text-xs text-gray-400">
-            Payment: {order.payment}
+            Payment: {humanize(order.payment_status)}
           </p>
         </div>
       </section>
@@ -265,110 +276,212 @@ export default function OrderDetailsPage() {
         <div className="space-y-5 xl:col-span-2">
           {/* Products */}
           <InfoCard title="Ordered Products" icon={Package}>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-left">
-                <thead className="border-b border-gray-100 text-xs uppercase text-gray-400">
-                  <tr>
-                    <th className="pb-3 font-semibold">Product</th>
-                    <th className="pb-3 font-semibold">Price</th>
-                    <th className="pb-3 font-semibold">Qty</th>
-                    <th className="pb-3 text-right font-semibold">Total</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-gray-100">
-                  {order.items.map((item) => (
-                    <tr key={item.id}>
-                      <td className="py-4">
-                        <p className="text-sm font-semibold text-gray-900">
-                          {item.name}
-                        </p>
-                        <p className="mt-1 text-xs text-gray-500">
-                          {item.variant}
-                        </p>
-                        <p className="mt-1 text-xs text-gray-400">
-                          SKU: {item.sku}
-                        </p>
-                      </td>
-                      <td className="py-4 text-sm text-gray-600">
-                        {formatPrice(item.price)}
-                      </td>
-                      <td className="py-4 text-sm text-gray-600">
-                        {item.quantity}
-                      </td>
-                      <td className="py-4 text-right text-sm font-semibold text-gray-900">
-                        {formatPrice(item.price * item.quantity)}
-                      </td>
+            {items.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left">
+                  <thead className="border-b border-gray-100 text-xs uppercase text-gray-400">
+                    <tr>
+                      <th className="pb-3 font-semibold">Product</th>
+                      <th className="pb-3 font-semibold">Price</th>
+                      <th className="pb-3 font-semibold">Qty</th>
+                      <th className="pb-3 text-right font-semibold">
+                        Total
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
 
+                  <tbody className="divide-y divide-gray-100">
+                    {items.map((item) => {
+                      const price = Number(item.unit_selling_price || 0);
+                      const quantity = Number(item.quantity || 0);
+
+                      const attributes =
+                        item.variant_attributes &&
+                        typeof item.variant_attributes === "object"
+                          ? Object.entries(item.variant_attributes)
+                              .map(([key, value]) => `${humanize(key)}: ${value}`)
+                              .join(" · ")
+                          : "";
+
+                      return (
+                        <tr key={item.id}>
+                          <td className="py-4">
+                            <div className="flex items-center gap-3">
+                              {item.product_image && (
+                                <img
+                                  src={item.product_image}
+                                  alt={item.product_name || "Product"}
+                                  className="h-12 w-12 rounded-lg border border-gray-100 object-cover"
+                                />
+                              )}
+
+                              <div>
+                                <p className="text-sm font-semibold text-gray-900">
+                                  {item.product_name || "Product"}
+                                </p>
+
+                                {attributes && (
+                                  <p className="mt-1 text-xs text-gray-500">
+                                    {attributes}
+                                  </p>
+                                )}
+
+                                <p className="mt-1 text-xs text-gray-400">
+                                  SKU: {item.variant_sku || item.product_sku || "—"}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="py-4 text-sm text-gray-600">
+                            {formatPrice(price, currency)}
+                          </td>
+
+                          <td className="py-4 text-sm text-gray-600">
+                            {quantity}
+                          </td>
+
+                          <td className="py-4 text-right text-sm font-semibold text-gray-900">
+                            {formatPrice(price * quantity, currency)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="py-6 text-center text-sm text-gray-500">
+                No product items found for this order.
+              </p>
+            )}
+
+            {/* Financial Summary */}
             <div className="ml-auto mt-5 max-w-xs space-y-3 border-t border-gray-100 pt-4">
               <div className="flex justify-between text-sm text-gray-500">
                 Subtotal
                 <span className="font-medium text-gray-800">
-                  {formatPrice(order.subtotal)}
+                  {formatPrice(financials.subtotal, currency)}
                 </span>
               </div>
-              <div className="flex justify-between text-sm text-gray-500">
-                Shipping
-                <span className="font-medium text-gray-800">
-                  {order.shipping === 0
-                    ? "Free"
-                    : formatPrice(order.shipping)}
-                </span>
-              </div>
+
               <div className="flex justify-between text-sm text-gray-500">
                 Discount
                 <span className="font-medium text-green-600">
-                  -{formatPrice(order.discount)}
+                  -{formatPrice(financials.discount_total, currency)}
                 </span>
               </div>
+
+              <div className="flex justify-between text-sm text-gray-500">
+                Tax
+                <span className="font-medium text-gray-800">
+                  {formatPrice(financials.tax_total, currency)}
+                </span>
+              </div>
+
+              <div className="flex justify-between text-sm text-gray-500">
+                Shipping
+                <span className="font-medium text-gray-800">
+                  {formatPrice(financials.shipping_charge, currency)}
+                </span>
+              </div>
+
+              <div className="flex justify-between text-sm text-gray-500">
+                Shipping Discount
+                <span className="font-medium text-green-600">
+                  -{formatPrice(financials.shipping_discount, currency)}
+                </span>
+              </div>
+
+              <div className="flex justify-between text-sm text-gray-500">
+                COD Fee
+                <span className="font-medium text-gray-800">
+                  {formatPrice(financials.cod_fee, currency)}
+                </span>
+              </div>
+
               <div className="flex justify-between border-t border-gray-100 pt-3 text-base font-bold text-gray-900">
                 Total
-                <span>{formatPrice(order.total)}</span>
+                <span>
+                  {formatPrice(
+                    financials.grand_total ?? order.grand_total,
+                    currency
+                  )}
+                </span>
               </div>
             </div>
           </InfoCard>
 
           {/* Timeline */}
           <InfoCard title="Order Timeline" icon={Clock3}>
-            <div className="space-y-6">
-              {order.timeline.map((event, index) => (
-                <div key={event.title} className="flex gap-4">
-                  <div className="flex flex-col items-center">
-                    <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                        event.completed
-                          ? "bg-green-50 text-green-600"
-                          : "bg-gray-100 text-gray-400"
-                      }`}
-                    >
-                      <CheckCircle2 size={19} />
+            {historyLoading ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-gray-500">
+                <RefreshCw size={16} className="animate-spin" />
+                Loading order history...
+              </div>
+            ) : timeline.length > 0 ? (
+              <div className="space-y-6">
+                {timeline.map((event, index) => (
+                  <div key={event.id} className="flex gap-4">
+                    <div className="flex flex-col items-center">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-green-50 text-green-600">
+                        <CheckCircle2 size={19} />
+                      </div>
+
+                      {index !== timeline.length - 1 && (
+                        <div className="mt-2 h-9 w-0.5 bg-gray-200" />
+                      )}
                     </div>
 
-                    {index !== order.timeline.length - 1 && (
-                      <div className="mt-2 h-9 w-0.5 bg-gray-200" />
-                    )}
-                  </div>
+                    <div className="pb-3">
+                      <p className="text-sm font-bold text-gray-900">
+                        {event.title}
+                      </p>
 
-                  <div className="pb-3">
-                    <p className="text-sm font-bold text-gray-900">
-                      {event.title}
-                    </p>
-                    <p className="mt-1 text-sm text-gray-500">
-                      {event.description}
-                    </p>
-                    <p className="mt-2 text-xs text-gray-400">
-                      {event.date}
-                    </p>
+                      <p className="mt-1 text-sm text-gray-500">
+                        {event.description}
+                      </p>
+
+                      <p className="mt-2 text-xs text-gray-400">
+                        {formatDate(event.date)}
+                      </p>
+
+                      {event.actor && (
+                        <p className="mt-1 text-xs text-gray-400">
+                          Updated by Admin ID: {event.actor}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-4 text-sm text-gray-500">
+                No order history events are available.
+                <p className="mt-2 text-xs text-gray-400">
+                  Order placed: {formatDate(order.placed_at)}
+                </p>
+              </div>
+            )}
           </InfoCard>
+
+          {/* Customer Note */}
+          {order.customer_note && (
+            <InfoCard title="Customer Instructions" icon={FileText}>
+              <p className="text-sm leading-6 text-gray-600">
+                {order.customer_note}
+              </p>
+            </InfoCard>
+          )}
+
+          {/* Cancellation Reason */}
+          {order.cancellation_reason && (
+            <InfoCard title="Cancellation Information" icon={AlertCircle}>
+              <p className="text-sm text-gray-600">
+                {order.cancellation_reason}
+              </p>
+            </InfoCard>
+          )}
         </div>
 
         {/* Right Column */}
@@ -376,34 +489,80 @@ export default function OrderDetailsPage() {
           {/* Customer */}
           <InfoCard title="Customer Information" icon={UserRound}>
             <h3 className="font-bold text-gray-900">
-              {order.customer.name}
+              {address?.full_name || "Customer"}
             </h3>
 
             <div className="mt-4 space-y-3">
-              <p className="flex items-center gap-3 text-sm text-gray-600">
-                <Mail size={17} className="text-gray-400" />
-                {order.customer.email}
+              <p className="flex items-center gap-3 break-all text-sm text-gray-600">
+                <Mail size={17} className="shrink-0 text-gray-400" />
+                {order.customer_email || "Email not available"}
               </p>
-              <p className="flex items-center gap-3 text-sm text-gray-600">
-                <Phone size={17} className="text-gray-400" />
-                {order.customer.phone}
+
+              {address?.phone && (
+                <p className="flex items-center gap-3 text-sm text-gray-600">
+                  <Phone size={17} className="shrink-0 text-gray-400" />
+                  {address.phone}
+                </p>
+              )}
+
+              <p className="text-xs text-gray-400">
+                Customer ID: {order.customer_id ?? "—"}
               </p>
             </div>
           </InfoCard>
 
           {/* Address */}
           <InfoCard title="Shipping Address" icon={MapPin}>
-            <p className="font-semibold text-gray-900">
-              {order.address.name}
-            </p>
-            <p className="mt-3 text-sm leading-6 text-gray-500">
-              {order.address.street}
-              <br />
-              {order.address.city}, {order.address.state}
-              <br />
-              PIN: {order.address.pincode}
-            </p>
+            {address ? (
+              <>
+                <p className="font-semibold text-gray-900">
+                  {address.full_name}
+                </p>
+
+                <div className="mt-3 space-y-1 text-sm leading-6 text-gray-500">
+                  {address.address_line_1 && <p>{address.address_line_1}</p>}
+                  {address.address_line_2 && <p>{address.address_line_2}</p>}
+                  {address.landmark && <p>Landmark: {address.landmark}</p>}
+                  <p>
+                    {[address.city, address.state, address.postal_code]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                  {address.country && <p>{address.country}</p>}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-gray-500">
+                Shipping address is not available.
+              </p>
+            )}
           </InfoCard>
+
+          {/* Billing Address */}
+          {order.billing_address && (
+            <InfoCard title="Billing Address" icon={MapPin}>
+              <p className="font-semibold text-gray-900">
+                {order.billing_address.full_name}
+              </p>
+
+              <div className="mt-3 space-y-1 text-sm leading-6 text-gray-500">
+                <p>{order.billing_address.address_line_1}</p>
+                {order.billing_address.address_line_2 && (
+                  <p>{order.billing_address.address_line_2}</p>
+                )}
+                <p>
+                  {[
+                    order.billing_address.city,
+                    order.billing_address.state,
+                    order.billing_address.postal_code,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+                <p>{order.billing_address.country}</p>
+              </div>
+            </InfoCard>
+          )}
 
           {/* Payment */}
           <InfoCard title="Payment Information" icon={CreditCard}>
@@ -411,39 +570,94 @@ export default function OrderDetailsPage() {
               <div>
                 <p className="text-xs text-gray-400">Payment Method</p>
                 <p className="mt-1 text-sm font-semibold text-gray-900">
-                  {order.method}
+                  {humanize(order.payment_method)}
                 </p>
               </div>
 
               <div>
                 <p className="text-xs text-gray-400">Payment Status</p>
-                <span className="mt-2 inline-flex rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-green-700">
-                  {order.payment}
+
+                <span
+                  className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-bold ${
+                    paymentColors[order.payment_status] ||
+                    "bg-gray-100 text-gray-600"
+                  }`}
+                >
+                  {humanize(order.payment_status)}
                 </span>
               </div>
 
               <div>
-                <p className="text-xs text-gray-400">Transaction Amount</p>
+                <p className="text-xs text-gray-400">Order Amount</p>
                 <p className="mt-1 flex items-center gap-1 text-lg font-bold text-gray-900">
-                  <IndianRupee size={17} />
-                  {order.total.toLocaleString("en-IN")}
+                  {currency === "INR" ? (
+                    <IndianRupee size={17} />
+                  ) : null}
+                  {formatPrice(order.grand_total, currency)}
                 </p>
               </div>
+
+              {order.payment_expires_at && (
+                <div>
+                  <p className="text-xs text-gray-400">Payment Expiry</p>
+                  <p className="mt-1 text-sm font-medium text-gray-700">
+                    {formatDate(order.payment_expires_at)}
+                  </p>
+                </div>
+              )}
             </div>
           </InfoCard>
 
           {/* Delivery */}
           <InfoCard title="Delivery Information" icon={Truck}>
-            <p className="text-sm text-gray-500">
-              Delivery status
-            </p>
-            <p className="mt-2 font-semibold text-gray-900">
-              {order.status}
-            </p>
-            <p className="mt-3 text-xs text-gray-400">
-              Tracking information will be displayed when connected to the
-              shipping API.
-            </p>
+            <div className="space-y-3">
+              <div>
+                <p className="text-xs text-gray-400">Delivery Status</p>
+                <p className="mt-1 font-semibold text-gray-900">
+                  {humanize(order.status)}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-gray-400">Shipping Method</p>
+                <p className="mt-1 text-sm font-semibold text-gray-800">
+                  {order.shipping_method_name || "Not assigned"}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-gray-400">Carrier</p>
+                <p className="mt-1 text-sm font-semibold text-gray-800">
+                  {order.carrier_name || "Not assigned"}
+                </p>
+              </div>
+
+              {(order.estimated_min_days || order.estimated_max_days) && (
+                <div>
+                  <p className="text-xs text-gray-400">
+                    Estimated Delivery
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-gray-800">
+                    {order.estimated_min_days ?? "—"} -{" "}
+                    {order.estimated_max_days ?? "—"} days
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <p className="text-xs text-gray-400">Confirmed At</p>
+                <p className="mt-1 text-sm text-gray-700">
+                  {formatDate(order.confirmed_at)}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-gray-400">Delivered At</p>
+                <p className="mt-1 text-sm text-gray-700">
+                  {formatDate(order.delivered_at)}
+                </p>
+              </div>
+            </div>
           </InfoCard>
         </div>
       </div>

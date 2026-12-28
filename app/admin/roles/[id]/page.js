@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -20,261 +20,304 @@ import {
   Settings,
   UserCog,
   LayoutDashboard,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
 } from "lucide-react";
+import { apiRequest } from "@/lib/api";
 
-const roleData = [
-  {
-    id: "1",
-    name: "Super Admin",
-    description: "Full access to all platform modules and configurations.",
-    status: "Active",
-    users: 2,
-    system: true,
-    permissionKeys: [
-      "dashboard.view",
-      "orders.view",
-      "orders.manage",
-      "products.view",
-      "products.manage",
-      "categories.manage",
-      "inventory.view",
-      "inventory.manage",
-      "tenants.view",
-      "tenants.manage",
-      "staff.manage",
-      "roles.manage",
-      "permissions.manage",
-      "settings.manage",
-    ],
-  },
-  {
-    id: "2",
-    name: "Admin",
-    description: "Manage platform operations, products and orders.",
-    status: "Active",
-    users: 5,
-    system: true,
-    permissionKeys: [
-      "dashboard.view",
-      "orders.view",
-      "orders.manage",
-      "products.view",
-      "products.manage",
-      "categories.manage",
-      "inventory.view",
-      "inventory.manage",
-      "tenants.view",
-      "staff.manage",
-    ],
-  },
-  {
-    id: "3",
-    name: "Store Manager",
-    description: "Manage store operations, inventory and orders.",
-    status: "Active",
-    users: 8,
-    system: false,
-    permissionKeys: [
-      "dashboard.view",
-      "orders.view",
-      "orders.manage",
-      "products.view",
-      "inventory.view",
-      "inventory.manage",
-      "tenants.view",
-    ],
-  },
-  {
-    id: "4",
-    name: "Product Manager",
-    description: "Manage products, categories and product inventory.",
-    status: "Active",
-    users: 4,
-    system: false,
-    permissionKeys: [
-      "dashboard.view",
-      "products.view",
-      "products.manage",
-      "categories.manage",
-      "inventory.view",
-    ],
-  },
-  {
-    id: "5",
-    name: "Order Manager",
-    description: "View and process customer orders.",
-    status: "Active",
-    users: 3,
-    system: false,
-    permissionKeys: [
-      "dashboard.view",
-      "orders.view",
-      "orders.manage",
-      "products.view",
-    ],
-  },
-  {
-    id: "6",
-    name: "Support Staff",
-    description: "Handle customer queries and support operations.",
-    status: "Inactive",
-    users: 6,
-    system: false,
-    permissionKeys: [
-      "dashboard.view",
-      "orders.view",
-      "products.view",
-    ],
-  },
-];
+const ROLE_API = (id) => `/authorization/roles/${id}/`;
+const PERMISSIONS_API = "/authorization/permissions/";
+const ASSIGN_PERMISSIONS_API = (id) =>
+  `/authorization/roles/${id}/permissions/`;
 
-const permissionGroups = [
-  {
-    module: "Dashboard",
-    icon: LayoutDashboard,
-    permissions: [
-      { key: "dashboard.view", name: "View Dashboard", description: "Access dashboard statistics and overview." },
-    ],
-  },
-  {
-    module: "Orders",
-    icon: ShoppingCart,
-    permissions: [
-      { key: "orders.view", name: "View Orders", description: "View customer orders and order information." },
-      { key: "orders.manage", name: "Manage Orders", description: "Process and update order statuses." },
-    ],
-  },
-  {
-    module: "Catalog",
-    icon: Package,
-    permissions: [
-      { key: "products.view", name: "View Products", description: "Access the product catalogue." },
-      { key: "products.manage", name: "Manage Products", description: "Create, edit and delete products." },
-      { key: "categories.manage", name: "Manage Categories", description: "Create and manage product categories." },
-    ],
-  },
-  {
-    module: "Inventory",
-    icon: Warehouse,
-    permissions: [
-      { key: "inventory.view", name: "View Inventory", description: "View inventory and stock levels." },
-      { key: "inventory.manage", name: "Manage Inventory", description: "Adjust and manage product stock." },
-    ],
-  },
-  {
-    module: "Tenants",
-    icon: Store,
-    permissions: [
-      { key: "tenants.view", name: "View Tenants", description: "View registered tenant accounts." },
-      { key: "tenants.manage", name: "Manage Tenants", description: "Manage tenant accounts and settings." },
-    ],
-  },
-  {
-    module: "Staff",
-    icon: Users,
-    permissions: [
-      { key: "staff.manage", name: "Manage Staff", description: "Create and manage staff accounts." },
-    ],
-  },
-  {
-    module: "Access Control",
-    icon: LockKeyhole,
-    permissions: [
-      { key: "roles.manage", name: "Manage Roles", description: "Create and manage system roles." },
-      { key: "permissions.manage", name: "Manage Permissions", description: "Manage platform permissions." },
-    ],
-  },
-  {
-    module: "Settings",
-    icon: Settings,
-    permissions: [
-      { key: "settings.manage", name: "Manage Settings", description: "Manage platform configuration." },
-    ],
-  },
-];
+const moduleIcons = {
+  dashboard: LayoutDashboard,
+  orders: ShoppingCart,
+  catalog: Package,
+  products: Package,
+  inventory: Warehouse,
+  store: Store,
+  tenants: Store,
+  authorization: LockKeyhole,
+  staff: Users,
+  users: UserCog,
+  settings: Settings,
+};
+
+const getErrorMessage = (error) => {
+  const data = error?.data;
+
+  if (data?.detail) return data.detail;
+  if (data?.message) return data.message;
+
+  if (data && typeof data === "object") {
+    const firstError = Object.values(data).flat().find(Boolean);
+
+    if (firstError) {
+      return typeof firstError === "string"
+        ? firstError
+        : "Please check the submitted information.";
+    }
+  }
+
+  return error?.message || "Something went wrong. Please try again.";
+};
+
+const titleCase = (value = "") =>
+  value
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 
 export default function RoleDetailsPage() {
   const params = useParams();
   const roleId = String(params?.id || "");
 
-  const originalRole =
-    roleData.find((role) => role.id === roleId) || roleData[0];
+  const [role, setRole] = useState(null);
+  const [permissions, setPermissions] = useState([]);
+  const [selectedPermissions, setSelectedPermissions] = useState([]);
 
-  const [role, setRole] = useState({ ...originalRole });
-  const [selectedPermissions, setSelectedPermissions] = useState([
-    ...originalRole.permissionKeys,
-  ]);
   const [search, setSearch] = useState("");
   const [activeModule, setActiveModule] = useState("All");
   const [isEditing, setIsEditing] = useState(false);
 
-  const allPermissions = permissionGroups.flatMap(
-    (group) => group.permissions
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const loadRoleDetails = useCallback(async () => {
+    if (!roleId) return;
+
+    try {
+      setLoading(true);
+      setError("");
+
+      const [roleResponse, permissionResponse] = await Promise.all([
+        apiRequest(ROLE_API(roleId)),
+        apiRequest(PERMISSIONS_API),
+      ]);
+
+      const permissionRecords = Array.isArray(permissionResponse)
+        ? permissionResponse
+        : Array.isArray(permissionResponse?.results)
+          ? permissionResponse.results
+          : [];
+
+      setRole(roleResponse);
+      setPermissions(permissionRecords);
+
+      const assignedCodes = Array.isArray(roleResponse?.permissions)
+        ? roleResponse.permissions
+            .map((permission) =>
+              typeof permission === "string"
+                ? permission
+                : permission?.code
+            )
+            .filter(Boolean)
+        : [];
+
+      setSelectedPermissions(assignedCodes);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [roleId]);
+
+  useEffect(() => {
+    loadRoleDetails();
+  }, [loadRoleDetails]);
+
+  const activePermissions = useMemo(
+    () => permissions.filter((permission) => permission.is_active !== false),
+    [permissions]
   );
 
-  const filteredGroups = useMemo(() => {
-    return permissionGroups
-      .filter(
-        (group) =>
-          activeModule === "All" || group.module === activeModule
-      )
-      .map((group) => ({
-        ...group,
-        permissions: group.permissions.filter((permission) => {
-          const matchesSearch =
-            `${permission.name} ${permission.description} ${permission.key}`
-              .toLowerCase()
-              .includes(search.toLowerCase());
+  const moduleNames = useMemo(() => {
+    return [
+      ...new Set(
+        activePermissions
+          .map((permission) => permission.module)
+          .filter(Boolean)
+      ),
+    ].sort((a, b) => a.localeCompare(b));
+  }, [activePermissions]);
 
-          return matchesSearch;
+  const filteredGroups = useMemo(() => {
+    const grouped = {};
+
+    activePermissions.forEach((permission) => {
+      const module = permission.module || "other";
+
+      if (!grouped[module]) {
+        grouped[module] = [];
+      }
+
+      grouped[module].push(permission);
+    });
+
+    return Object.entries(grouped)
+      .filter(([module]) => {
+        return (
+          activeModule === "All" ||
+          module === activeModule
+        );
+      })
+      .map(([module, modulePermissions]) => ({
+        module,
+        permissions: modulePermissions.filter((permission) => {
+          const searchText =
+            `${permission.name || ""} ${permission.description || ""} ${permission.code || ""} ${permission.action || ""}`
+              .toLowerCase();
+
+          return searchText.includes(search.toLowerCase());
         }),
       }))
       .filter((group) => group.permissions.length > 0);
-  }, [activeModule, search]);
+  }, [activePermissions, activeModule, search]);
 
-  const togglePermission = (key) => {
-    if (role.system && role.name === "Super Admin") return;
+  const selectedCount = selectedPermissions.length;
+  const totalCount = activePermissions.length;
 
-    setSelectedPermissions((prev) =>
-      prev.includes(key)
-        ? prev.filter((permission) => permission !== key)
-        : [...prev, key]
+  const togglePermission = (code) => {
+    if (!isEditing) return;
+
+    setSelectedPermissions((previous) =>
+      previous.includes(code)
+        ? previous.filter((item) => item !== code)
+        : [...previous, code]
     );
   };
 
   const toggleModule = (group) => {
-    if (role.system && role.name === "Super Admin") return;
+    if (!isEditing) return;
 
-    const keys = group.permissions.map((permission) => permission.key);
+    const keys = group.permissions.map((permission) => permission.code);
+
     const allSelected = keys.every((key) =>
       selectedPermissions.includes(key)
     );
 
-    setSelectedPermissions((prev) =>
+    setSelectedPermissions((previous) =>
       allSelected
-        ? prev.filter((key) => !keys.includes(key))
-        : [...new Set([...prev, ...keys])]
+        ? previous.filter((key) => !keys.includes(key))
+        : [...new Set([...previous, ...keys])]
     );
   };
 
-  const handleSave = () => {
-    setRole((prev) => ({
-      ...prev,
-      permissionKeys: selectedPermissions,
-    }));
+  const handleSave = async () => {
+    if (!roleId || !role) return;
 
-    setIsEditing(false);
-    alert("Role permissions updated in preview mode.");
+    try {
+      setSaving(true);
+      setError("");
+      setSuccess("");
+
+      const response = await apiRequest(
+        ASSIGN_PERMISSIONS_API(roleId),
+        {
+          method: "POST",
+          body: {
+            permission_codes: selectedPermissions,
+          },
+        }
+      );
+
+      if (response && typeof response === "object") {
+        setRole((previous) => ({
+          ...previous,
+          ...response,
+        }));
+
+        if (Array.isArray(response.permissions)) {
+          setSelectedPermissions(
+            response.permissions
+              .map((permission) =>
+                typeof permission === "string"
+                  ? permission
+                  : permission?.code
+              )
+              .filter(Boolean)
+          );
+        }
+      }
+
+      setIsEditing(false);
+      setSuccess("Role permissions updated successfully.");
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleReset = () => {
-    setSelectedPermissions([...originalRole.permissionKeys]);
-    setRole({ ...originalRole });
+    const assignedCodes = Array.isArray(role?.permissions)
+      ? role.permissions
+          .map((permission) =>
+            typeof permission === "string"
+              ? permission
+              : permission?.code
+          )
+          .filter(Boolean)
+      : [];
+
+    setSelectedPermissions(assignedCodes);
     setIsEditing(false);
+    setError("");
   };
 
-  const selectedCount = selectedPermissions.length;
-  const totalCount = allPermissions.length;
+  const startEditing = () => {
+    setError("");
+    setSuccess("");
+    setIsEditing(true);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center bg-gray-50">
+        <div className="flex items-center gap-3 text-sm text-gray-500">
+          <RefreshCw size={20} className="animate-spin" />
+          Loading role details...
+        </div>
+      </div>
+    );
+  }
+
+  if (!role) {
+    return (
+      <div className="min-h-screen bg-gray-50 p-6">
+        <Link
+          href="/admin/roles"
+          className="mb-5 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-red-600"
+        >
+          <ArrowLeft size={16} />
+          Back to Roles
+        </Link>
+
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle size={18} />
+            Unable to load role
+          </div>
+
+          <p className="mt-2">{error || "Role not found."}</p>
+
+          <button
+            onClick={loadRoleDetails}
+            className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const roleName = role.name || "Unnamed Role";
+  const isSystemRole = Boolean(role.is_system_role);
+  const isActive = Boolean(role.is_active);
 
   return (
     <div className="min-h-screen space-y-6 bg-gray-50 p-4 sm:p-6 lg:p-8">
@@ -293,52 +336,85 @@ export default function RoleDetailsPage() {
             <h1 className="text-2xl font-bold text-gray-900">
               Role Details
             </h1>
+
             <p className="mt-1 text-sm text-gray-500">
               Review role information and configure its permissions.
             </p>
           </div>
 
           {!isEditing ? (
-            <button
-              onClick={() => setIsEditing(true)}
-              disabled={role.system && role.name === "Super Admin"}
-              className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Edit Permissions
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={loadRoleDetails}
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                <RefreshCw size={16} />
+                Refresh
+              </button>
+
+              <button
+                onClick={startEditing}
+                disabled={permissions.length === 0}
+                className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Edit Permissions
+              </button>
+            </div>
           ) : (
             <div className="flex gap-2">
               <button
                 onClick={handleReset}
-                className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                disabled={saving}
+                className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
                 Cancel
               </button>
+
               <button
                 onClick={handleSave}
-                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
-                <Save size={16} />
-                Save Changes
+                {saving ? (
+                  <RefreshCw size={16} className="animate-spin" />
+                ) : (
+                  <Save size={16} />
+                )}
+
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           )}
         </div>
       </div>
 
-      {/* Preview Notice */}
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-        <p className="text-sm font-semibold text-amber-800">Preview Mode</p>
-        <p className="mt-1 text-xs text-amber-700">
-          Permission assignments are temporary frontend state. Actual access
-          enforcement and persistence require backend authorization.
-        </p>
-      </div>
+      {/* Error */}
+      {error && (
+        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertCircle size={19} className="mt-0.5 shrink-0" />
 
-      {!roleData.some((item) => item.id === roleId) && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          No sample role exists for ID {roleId}. Showing the Super Admin
-          sample record instead.
+          <div className="flex-1">
+            <p className="font-semibold">Unable to complete request</p>
+            <p className="mt-1">{error}</p>
+          </div>
+
+          <button onClick={() => setError("")}>
+            <X size={18} />
+          </button>
+        </div>
+      )}
+
+      {/* Success */}
+      {success && (
+        <div className="flex items-center justify-between rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={18} />
+            {success}
+          </div>
+
+          <button onClick={() => setSuccess("")}>
+            <X size={17} />
+          </button>
         </div>
       )}
 
@@ -352,27 +428,37 @@ export default function RoleDetailsPage() {
           <div className="flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-bold text-gray-900">
-                {role.name}
+                {roleName}
               </h2>
-              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                role.system
-                  ? "bg-purple-50 text-purple-700"
-                  : "bg-blue-50 text-blue-700"
-              }`}>
-                {role.system ? "System Role" : "Custom Role"}
+
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                  isSystemRole
+                    ? "bg-purple-50 text-purple-700"
+                    : "bg-blue-50 text-blue-700"
+                }`}
+              >
+                {isSystemRole ? "System Role" : "Custom Role"}
               </span>
             </div>
+
             <p className="mt-1 text-sm text-gray-500">
-              {role.description}
+              {role.description || "No description provided."}
+            </p>
+
+            <p className="mt-1 text-xs text-gray-400">
+              Role code: {role.code}
             </p>
           </div>
 
-          <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${
-            role.status === "Active"
-              ? "bg-green-50 text-green-700"
-              : "bg-gray-100 text-gray-600"
-          }`}>
-            {role.status}
+          <span
+            className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${
+              isActive
+                ? "bg-green-50 text-green-700"
+                : "bg-gray-100 text-gray-600"
+            }`}
+          >
+            {isActive ? "Active" : "Inactive"}
           </span>
         </div>
       </section>
@@ -384,8 +470,14 @@ export default function RoleDetailsPage() {
             <p className="text-sm text-gray-500">Assigned Users</p>
             <Users size={21} className="text-blue-600" />
           </div>
-          <p className="mt-3 text-2xl font-bold text-gray-900">{role.users}</p>
-          <p className="mt-1 text-xs text-gray-400">Users with this role</p>
+
+          <p className="mt-3 text-2xl font-bold text-gray-900">
+            —
+          </p>
+
+          <p className="mt-1 text-xs text-gray-400">
+            User assignment count not provided
+          </p>
         </div>
 
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
@@ -393,11 +485,13 @@ export default function RoleDetailsPage() {
             <p className="text-sm text-gray-500">Assigned Permissions</p>
             <LockKeyhole size={21} className="text-red-600" />
           </div>
+
           <p className="mt-3 text-2xl font-bold text-gray-900">
             {selectedCount}
           </p>
+
           <p className="mt-1 text-xs text-gray-400">
-            Out of {totalCount} available permissions
+            Out of {totalCount} active permissions
           </p>
         </div>
 
@@ -406,16 +500,23 @@ export default function RoleDetailsPage() {
             <p className="text-sm text-gray-500">Permission Coverage</p>
             <Check size={21} className="text-green-600" />
           </div>
+
           <p className="mt-3 text-2xl font-bold text-gray-900">
             {totalCount
               ? Math.round((selectedCount / totalCount) * 100)
-              : 0}%
+              : 0}
+            %
           </p>
+
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100">
             <div
               className="h-full rounded-full bg-red-500 transition-all"
               style={{
-                width: `${totalCount ? (selectedCount / totalCount) * 100 : 0}%`,
+                width: `${
+                  totalCount
+                    ? (selectedCount / totalCount) * 100
+                    : 0
+                }%`,
               }}
             />
           </div>
@@ -429,6 +530,7 @@ export default function RoleDetailsPage() {
             <h2 className="font-bold text-gray-900">
               Permission Assignment
             </h2>
+
             <p className="mt-1 text-xs text-gray-500">
               Select the permissions this role should have.
             </p>
@@ -439,6 +541,7 @@ export default function RoleDetailsPage() {
               size={17}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
+
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -461,17 +564,17 @@ export default function RoleDetailsPage() {
             All Modules
           </button>
 
-          {permissionGroups.map((group) => (
+          {moduleNames.map((module) => (
             <button
-              key={group.module}
-              onClick={() => setActiveModule(group.module)}
+              key={module}
+              onClick={() => setActiveModule(module)}
               className={`whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold ${
-                activeModule === group.module
+                activeModule === module
                   ? "bg-red-600 text-white"
                   : "bg-gray-100 text-gray-600 hover:bg-gray-200"
               }`}
             >
-              {group.module}
+              {titleCase(module)}
             </button>
           ))}
         </div>
@@ -479,8 +582,13 @@ export default function RoleDetailsPage() {
         {/* Permission Groups */}
         <div className="space-y-5 p-5">
           {filteredGroups.map((group) => {
-            const Icon = group.icon;
-            const keys = group.permissions.map((item) => item.key);
+            const Icon =
+              moduleIcons[group.module.toLowerCase()] || Settings;
+
+            const keys = group.permissions.map(
+              (permission) => permission.code
+            );
+
             const allSelected = keys.every((key) =>
               selectedPermissions.includes(key)
             );
@@ -495,10 +603,12 @@ export default function RoleDetailsPage() {
                     <div className="rounded-lg bg-white p-2 text-red-600">
                       <Icon size={18} />
                     </div>
+
                     <div>
                       <h3 className="text-sm font-bold text-gray-800">
-                        {group.module}
+                        {titleCase(group.module)}
                       </h3>
+
                       <p className="text-xs text-gray-500">
                         {group.permissions.length} permissions
                       </p>
@@ -517,12 +627,12 @@ export default function RoleDetailsPage() {
                 <div className="divide-y divide-gray-100">
                   {group.permissions.map((permission) => {
                     const checked = selectedPermissions.includes(
-                      permission.key
+                      permission.code
                     );
 
                     return (
                       <label
-                        key={permission.key}
+                        key={permission.id || permission.code}
                         className={`flex items-start gap-3 p-4 transition ${
                           isEditing
                             ? "cursor-pointer hover:bg-red-50/40"
@@ -533,7 +643,9 @@ export default function RoleDetailsPage() {
                           type="checkbox"
                           checked={checked}
                           disabled={!isEditing}
-                          onChange={() => togglePermission(permission.key)}
+                          onChange={() =>
+                            togglePermission(permission.code)
+                          }
                           className="mt-1 h-4 w-4 accent-red-600"
                         />
 
@@ -541,19 +653,30 @@ export default function RoleDetailsPage() {
                           <p className="text-sm font-semibold text-gray-800">
                             {permission.name}
                           </p>
+
                           <p className="mt-1 text-xs text-gray-500">
-                            {permission.description}
+                            {permission.description ||
+                              "No description provided."}
                           </p>
-                          <code className="mt-2 inline-block rounded bg-gray-100 px-2 py-1 text-[11px] text-gray-600">
-                            {permission.key}
-                          </code>
+
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <code className="inline-block rounded bg-gray-100 px-2 py-1 text-[11px] text-gray-600">
+                              {permission.code}
+                            </code>
+
+                            <span className="inline-block rounded bg-blue-50 px-2 py-1 text-[11px] text-blue-700">
+                              {titleCase(permission.action || "")}
+                            </span>
+                          </div>
                         </div>
 
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                          checked
-                            ? "bg-green-50 text-green-700"
-                            : "bg-gray-100 text-gray-500"
-                        }`}>
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                            checked
+                              ? "bg-green-50 text-green-700"
+                              : "bg-gray-100 text-gray-500"
+                          }`}
+                        >
                           {checked ? "Assigned" : "Not Assigned"}
                         </span>
                       </label>
@@ -566,13 +689,24 @@ export default function RoleDetailsPage() {
 
           {filteredGroups.length === 0 && (
             <div className="py-12 text-center">
-              <LockKeyhole size={32} className="mx-auto text-gray-300" />
+              <LockKeyhole
+                size={32}
+                className="mx-auto text-gray-300"
+              />
+
               <p className="mt-3 text-sm font-semibold text-gray-700">
                 No permissions found
               </p>
+
               <p className="mt-1 text-xs text-gray-400">
                 Try a different search or module.
               </p>
+            </div>
+          )}
+
+          {permissions.length === 0 && (
+            <div className="py-10 text-center text-sm text-gray-500">
+              No permissions are available from the backend.
             </div>
           )}
         </div>
@@ -583,36 +717,50 @@ export default function RoleDetailsPage() {
             <p className="text-xs text-gray-500">
               {selectedCount} of {totalCount} permissions selected
             </p>
+
             <div className="flex gap-2">
               <button
                 onClick={handleReset}
-                className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
+                disabled={saving}
+                className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
               >
                 Cancel
               </button>
+
               <button
                 onClick={handleSave}
-                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
-                <Save size={16} />
-                Save Permissions
+                {saving ? (
+                  <RefreshCw size={16} className="animate-spin" />
+                ) : (
+                  <Save size={16} />
+                )}
+
+                {saving ? "Saving..." : "Save Permissions"}
               </button>
             </div>
           </div>
         )}
       </section>
 
-      {/* Protected Role Notice */}
-      {role.system && role.name === "Super Admin" && (
+      {/* System Role Notice */}
+      {isSystemRole && (
         <div className="flex items-start gap-3 rounded-xl border border-purple-200 bg-purple-50 p-4">
-          <LockKeyhole size={19} className="mt-0.5 shrink-0 text-purple-600" />
+          <LockKeyhole
+            size={19}
+            className="mt-0.5 shrink-0 text-purple-600"
+          />
+
           <div>
             <p className="text-sm font-semibold text-purple-800">
-              Protected System Role
+              System Role
             </p>
+
             <p className="mt-1 text-xs text-purple-700">
-              Super Admin has full platform access. Its permissions cannot be
-              modified from this preview page.
+              This is a system-defined role. Its identity is protected.
+              Permission assignment is handled through the authorization API.
             </p>
           </div>
         </div>
