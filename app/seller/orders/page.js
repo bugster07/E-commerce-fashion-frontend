@@ -1,8 +1,8 @@
-
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { apiRequest } from "../../../lib/api";
 import {
   Search,
   ShoppingBag,
@@ -16,92 +16,47 @@ import {
   IndianRupee,
 } from "lucide-react";
 
-const initialOrders = [
-  {
-    id: "STY-1024",
-    customer: "Aarav Sharma",
-    email: "aarav@example.com",
-    date: "26 Dec 2026",
-    items: 2,
-    amount: 2499,
-    payment: "Paid",
-    status: "Processing",
-  },
-  {
-    id: "STY-1023",
-    customer: "Priya Verma",
-    email: "priya@example.com",
-    date: "25 Dec 2026",
-    items: 3,
-    amount: 4599,
-    payment: "Paid",
-    status: "Shipped",
-  },
-  {
-    id: "STY-1022",
-    customer: "Rahul Gupta",
-    email: "rahul@example.com",
-    date: "25 Dec 2026",
-    items: 1,
-    amount: 1299,
-    payment: "Pending",
-    status: "Pending",
-  },
-  {
-    id: "STY-1021",
-    customer: "Ananya Singh",
-    email: "ananya@example.com",
-    date: "24 Dec 2026",
-    items: 2,
-    amount: 3299,
-    payment: "Paid",
-    status: "Delivered",
-  },
-  {
-    id: "STY-1020",
-    customer: "Rohan Mehta",
-    email: "rohan@example.com",
-    date: "24 Dec 2026",
-    items: 1,
-    amount: 1899,
-    payment: "Failed",
-    status: "Cancelled",
-  },
-  {
-    id: "STY-1019",
-    customer: "Sneha Patel",
-    email: "sneha@example.com",
-    date: "23 Dec 2026",
-    items: 4,
-    amount: 5999,
-    payment: "Paid",
-    status: "Delivered",
-  },
-  {
-    id: "STY-1018",
-    customer: "Kabir Khan",
-    email: "kabir@example.com",
-    date: "22 Dec 2026",
-    items: 2,
-    amount: 2799,
-    payment: "Paid",
-    status: "Shipped",
-  },
-];
+const PAGE_SIZE = 20;
+
+const titleCase = (value) =>
+  String(value || "")
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/^\w/, (c) => c.toUpperCase());
+
+const formatDate = (value) =>
+  value
+    ? new Date(value).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Kolkata",
+      })
+    : "—";
+
+const formatMoney = (amount, currency = "INR") =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(
+    Number(amount)
+  );
 
 const statusStyles = {
-  Pending: "bg-amber-50 text-amber-700",
-  Processing: "bg-blue-50 text-blue-700",
-  Shipped: "bg-violet-50 text-violet-700",
-  Delivered: "bg-green-50 text-green-700",
-  Cancelled: "bg-red-50 text-red-600",
+  PENDING: "bg-amber-50 text-amber-700",
+  CONFIRMED: "bg-blue-50 text-blue-700",
+  PROCESSING: "bg-blue-50 text-blue-700",
+  PACKED: "bg-blue-50 text-blue-700",
+  SHIPPED: "bg-violet-50 text-violet-700",
+  DELIVERED: "bg-green-50 text-green-700",
+  CANCELLED: "bg-red-50 text-red-600",
+  EXPIRED: "bg-gray-100 text-gray-600",
 };
 
 const paymentStyles = {
-  Paid: "bg-green-50 text-green-700",
-  Pending: "bg-amber-50 text-amber-700",
-  Failed: "bg-red-50 text-red-600",
-  Refunded: "bg-gray-100 text-gray-600",
+  PAID: "bg-green-50 text-green-700",
+  UNPAID: "bg-amber-50 text-amber-700",
+  PENDING: "bg-amber-50 text-amber-700",
+  FAILED: "bg-red-50 text-red-600",
+  PARTIALLY_REFUNDED: "bg-gray-100 text-gray-600",
+  REFUNDED: "bg-gray-100 text-gray-600",
 };
 
 function SummaryCard({ title, value, icon: Icon, color }) {
@@ -119,31 +74,77 @@ function SummaryCard({ title, value, icon: Icon, color }) {
 }
 
 export default function SellerOrdersPage() {
-  const [orders] = useState(initialOrders);
+  const [orders, setOrders] = useState([]);
+  const [count, setCount] = useState(0);
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [paymentFilter, setPaymentFilter] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [stats, setStats] = useState({ total: "—", pending: "—", shipped: "—" });
 
-  const filteredOrders = useMemo(() => {
-    return orders.filter((order) => {
-      const searchMatch =
-        order.id.toLowerCase().includes(search.toLowerCase()) ||
-        order.customer.toLowerCase().includes(search.toLowerCase()) ||
-        order.email.toLowerCase().includes(search.toLowerCase());
+  // Debounce search: the backend allows about 60 reads per minute.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-      const statusMatch =
-        statusFilter === "All" || order.status === statusFilter;
-
-      const paymentMatch =
-        paymentFilter === "All" || order.payment === paymentFilter;
-
-      return searchMatch && statusMatch && paymentMatch;
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(PAGE_SIZE),
     });
-  }, [orders, search, statusFilter, paymentFilter]);
+    if (query) params.set("search", query);
+    if (statusFilter !== "All") params.set("status", statusFilter);
+    if (paymentFilter !== "All") params.set("payment_status", paymentFilter);
 
-  const totalRevenue = orders
-    .filter((order) => order.payment === "Paid")
-    .reduce((total, order) => total + order.amount, 0);
+    setLoading(true);
+    setError("");
+
+    apiRequest(`vendor/orders/?${params}`)
+      .then((data) => {
+        if (!active) return;
+        setOrders(data.results);
+        setCount(data.count);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setOrders([]);
+        setCount(0);
+        setError(err.message || "Could not load orders.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [page, query, statusFilter, paymentFilter, reloadKey]);
+
+  useEffect(() => {
+    const getCount = (filter) =>
+      apiRequest(`vendor/orders/?page_size=1${filter}`).then((d) => d.count);
+
+    Promise.all([
+      getCount(""),
+      getCount("&status=PENDING"),
+      getCount("&status=SHIPPED"),
+    ])
+      .then(([total, pending, shipped]) =>
+        setStats({ total, pending, shipped })
+      )
+      .catch(() => setStats({ total: "—", pending: "—", shipped: "—" }));
+  }, [reloadKey]);
+
+  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 
   return (
     <div className="space-y-7">
@@ -161,35 +162,42 @@ export default function SellerOrdersPage() {
         </div>
       </div>
 
-      {/* Demo Notice */}
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Demo data: Orders shown here are sample records. Live order data will
-        be connected through the backend API.
-      </div>
+      {error && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="font-semibold underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           title="Total Orders"
-          value={orders.length}
+          value={stats.total}
           icon={ShoppingBag}
           color="bg-red-50 text-red-600"
         />
         <SummaryCard
           title="Pending Orders"
-          value={orders.filter((o) => o.status === "Pending").length}
+          value={stats.pending}
           icon={Clock}
           color="bg-amber-50 text-amber-600"
         />
         <SummaryCard
           title="Shipped Orders"
-          value={orders.filter((o) => o.status === "Shipped").length}
+          value={stats.shipped}
           icon={Truck}
           color="bg-violet-50 text-violet-600"
         />
         <SummaryCard
           title="Paid Revenue"
-          value={`₹${totalRevenue.toLocaleString("en-IN")}`}
+          value="—"
           icon={IndianRupee}
           color="bg-green-50 text-green-600"
         />
@@ -214,8 +222,9 @@ export default function SellerOrdersPage() {
               />
               <input
                 type="text"
-                placeholder="Search order ID, customer or email..."
+                placeholder="Search order number or customer name..."
                 value={search}
+                maxLength={150}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full rounded-lg border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-red-400"
               />
@@ -229,29 +238,40 @@ export default function SellerOrdersPage() {
               />
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
                 className="w-full appearance-none rounded-lg border border-gray-200 bg-white py-2.5 pl-9 pr-8 text-sm outline-none focus:border-red-400 sm:w-44"
               >
                 <option value="All">All Status</option>
-                <option value="Pending">Pending</option>
-                <option value="Processing">Processing</option>
-                <option value="Shipped">Shipped</option>
-                <option value="Delivered">Delivered</option>
-                <option value="Cancelled">Cancelled</option>
+                <option value="PENDING">Pending</option>
+                <option value="CONFIRMED">Confirmed</option>
+                <option value="PROCESSING">Processing</option>
+                <option value="PACKED">Packed</option>
+                <option value="SHIPPED">Shipped</option>
+                <option value="DELIVERED">Delivered</option>
+                <option value="CANCELLED">Cancelled</option>
+                <option value="EXPIRED">Expired</option>
               </select>
             </div>
 
             {/* Payment Filter */}
             <select
               value={paymentFilter}
-              onChange={(e) => setPaymentFilter(e.target.value)}
+              onChange={(e) => {
+                setPaymentFilter(e.target.value);
+                setPage(1);
+              }}
               className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-red-400 sm:w-40"
             >
               <option value="All">All Payments</option>
-              <option value="Paid">Paid</option>
-              <option value="Pending">Pending</option>
-              <option value="Failed">Failed</option>
-              <option value="Refunded">Refunded</option>
+              <option value="UNPAID">Unpaid</option>
+              <option value="PENDING">Pending</option>
+              <option value="PAID">Paid</option>
+              <option value="FAILED">Failed</option>
+              <option value="PARTIALLY_REFUNDED">Partially refunded</option>
+              <option value="REFUNDED">Refunded</option>
             </select>
           </div>
         </div>
@@ -273,43 +293,46 @@ export default function SellerOrdersPage() {
             </thead>
 
             <tbody className="divide-y divide-gray-100">
-              {filteredOrders.map((order) => (
+              {!loading && orders.map((order) => (
                 <tr
                   key={order.id}
                   className="transition hover:bg-gray-50/70"
                 >
                   <td className="px-5 py-4">
                     <span className="font-semibold text-gray-900">
-                      #{order.id}
+                      #{order.suborder_number}
                     </span>
+                    <p className="mt-1 text-xs text-gray-400">
+                      {order.order_number}
+                    </p>
                   </td>
 
                   <td className="px-5 py-4">
                     <p className="text-sm font-medium text-gray-800">
-                      {order.customer}
+                      {order.customer_display_name}
                     </p>
                     <p className="mt-1 text-xs text-gray-400">
-                      {order.email}
+                      {titleCase(order.payment_method)}
                     </p>
                   </td>
 
                   <td className="px-5 py-4 text-sm text-gray-500">
-                    {order.date}
+                    {formatDate(order.order_date)}
                   </td>
 
                   <td className="px-5 py-4 text-sm text-gray-600">
-                    {order.items} items
+                    {order.item_count} items
                   </td>
 
                   <td className="px-5 py-4 text-sm font-semibold text-gray-900">
-                    ₹{order.amount.toLocaleString("en-IN")}
+                    {formatMoney(order.grand_total, order.currency)}
                   </td>
 
                   <td className="px-5 py-4">
                     <span
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${paymentStyles[order.payment]}`}
+                      className={`rounded-full px-3 py-1 text-xs font-medium ${paymentStyles[order.payment_status]}`}
                     >
-                      {order.payment}
+                      {titleCase(order.payment_status)}
                     </span>
                   </td>
 
@@ -317,7 +340,7 @@ export default function SellerOrdersPage() {
                     <span
                       className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyles[order.status]}`}
                     >
-                      {order.status}
+                      {titleCase(order.status)}
                     </span>
                   </td>
 
@@ -333,7 +356,18 @@ export default function SellerOrdersPage() {
                 </tr>
               ))}
 
-              {filteredOrders.length === 0 && (
+              {loading && (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="px-5 py-12 text-center text-sm text-gray-500"
+                  >
+                    Loading orders...
+                  </td>
+                </tr>
+              )}
+
+              {!loading && !error && orders.length === 0 && (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center">
                     <PackageCheck
@@ -354,7 +388,32 @@ export default function SellerOrdersPage() {
         </div>
 
         <div className="border-t border-gray-100 px-5 py-4 text-sm text-gray-500">
-          Showing {filteredOrders.length} of {orders.length} orders
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              Showing {orders.length} of {count} orders
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={loading || page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+              >
+                Previous
+              </button>
+              <span>
+                {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={loading || page >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

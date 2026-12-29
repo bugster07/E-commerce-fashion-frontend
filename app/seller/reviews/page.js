@@ -1,7 +1,7 @@
-
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { apiRequest } from "../../../lib/api";
 import {
   Star,
   Search,
@@ -15,81 +15,6 @@ import {
   Package,
   Filter,
 } from "lucide-react";
-
-const initialReviews = [
-  {
-    id: 1,
-    customer: "Aarav Sharma",
-    initials: "AS",
-    product: "Oversized Essential T-Shirt",
-    rating: 5,
-    date: "26 Dec 2026",
-    review: "Amazing quality and perfect fitting. The fabric feels premium and the delivery was also quick. Definitely ordering again!",
-    helpful: 12,
-    reply: "Thank you so much for your feedback! We're glad you loved the product.",
-    featured: true,
-  },
-  {
-    id: 2,
-    customer: "Priya Verma",
-    initials: "PV",
-    product: "Premium Cotton Hoodie",
-    rating: 4,
-    date: "25 Dec 2026",
-    review: "Really comfortable hoodie with good fabric quality. The only issue was the delivery took a little longer than expected.",
-    helpful: 8,
-    reply: "",
-    featured: false,
-  },
-  {
-    id: 3,
-    customer: "Rahul Gupta",
-    initials: "RG",
-    product: "Classic Relaxed Fit Shirt",
-    rating: 5,
-    date: "24 Dec 2026",
-    review: "Great product! The design is minimal and stylish. Loved the overall experience.",
-    helpful: 6,
-    reply: "",
-    featured: false,
-  },
-  {
-    id: 4,
-    customer: "Ananya Singh",
-    initials: "AS",
-    product: "Minimal Graphic Tee",
-    rating: 3,
-    date: "23 Dec 2026",
-    review: "The design is good, but the size was slightly different from what I expected.",
-    helpful: 3,
-    reply: "",
-    featured: false,
-  },
-  {
-    id: 5,
-    customer: "Sneha Patel",
-    initials: "SP",
-    product: "Oversized Essential T-Shirt",
-    rating: 5,
-    date: "22 Dec 2026",
-    review: "Loved the material and packaging. Excellent quality for the price.",
-    helpful: 10,
-    reply: "Thank you for shopping with us!",
-    featured: true,
-  },
-  {
-    id: 6,
-    customer: "Rohan Mehta",
-    initials: "RM",
-    product: "Premium Cotton Hoodie",
-    rating: 2,
-    date: "21 Dec 2026",
-    review: "The product was okay, but I expected better stitching and finishing.",
-    helpful: 2,
-    reply: "",
-    featured: false,
-  },
-];
 
 function RatingStars({ rating, size = 16 }) {
   return (
@@ -125,82 +50,84 @@ function StatCard({ title, value, icon: Icon, color, description }) {
 }
 
 export default function SellerReviewsPage() {
-  const [reviews, setReviews] = useState(initialReviews);
+  const [reviews, setReviews] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
   const [ratingFilter, setRatingFilter] = useState("All");
+  const [page, setPage] = useState(1);
+  const [count, setCount] = useState(0);
   const [replyingTo, setReplyingTo] = useState(null);
   const [replyText, setReplyText] = useState("");
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const totalReviews = reviews.length;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-  const averageRating =
-    totalReviews > 0
-      ? (
-          reviews.reduce((sum, review) => sum + review.rating, 0) /
-          totalReviews
-        ).toFixed(1)
-      : "0.0";
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ page: String(page), page_size: "20" });
+    if (query) params.set("search", query);
+    if (ratingFilter !== "All") params.set("rating", ratingFilter);
+    setLoading(true);
+    apiRequest(`vendor/reviews/?${params}`)
+      .then((data) => {
+        if (!active) return;
+        setReviews(data.results);
+        setCount(data.count);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setReviews([]);
+        setCount(0);
+        setMessage(err.message);
+      })
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [page, query, ratingFilter, reloadKey]);
 
-  const positiveReviews = reviews.filter(
-    (review) => review.rating >= 4
-  ).length;
+  useEffect(() => {
+    apiRequest("vendor/reviews/summary/")
+      .then(setSummary)
+      .catch(() => setSummary(null));
+  }, [reloadKey]);
 
-  const repliedReviews = reviews.filter(
-    (review) => review.reply
-  ).length;
-
-  const filteredReviews = useMemo(() => {
-    return reviews.filter((review) => {
-      const matchesSearch =
-        review.customer.toLowerCase().includes(search.toLowerCase()) ||
-        review.product.toLowerCase().includes(search.toLowerCase()) ||
-        review.review.toLowerCase().includes(search.toLowerCase());
-
-      const matchesRating =
-        ratingFilter === "All" ||
-        review.rating === Number(ratingFilter);
-
-      return matchesSearch && matchesRating;
-    });
-  }, [reviews, search, ratingFilter]);
-
+  const totalReviews = summary?.total_reviews ?? 0;
+  const averageRating = Number(summary?.average_rating || 0).toFixed(1);
   const getRatingCount = (rating) =>
-    reviews.filter((review) => review.rating === rating).length;
+    summary?.distribution.find((d) => d.rating === rating)?.count ?? 0;
+  const positiveReviews = getRatingCount(4) + getRatingCount(5);
+  const repliedReviews = summary?.replied ?? 0;
+  const totalPages = Math.max(1, Math.ceil(count / 20));
 
-  const handleReply = (id) => {
+  const handleReply = async (review) => {
     if (!replyText.trim()) return;
-
-    setReviews((prev) =>
-      prev.map((review) =>
-        review.id === id
-          ? { ...review, reply: replyText.trim() }
-          : review
-      )
-    );
-
-    setReplyingTo(null);
-    setReplyText("");
-    setMessage("Your demo reply has been saved.");
-    setTimeout(() => setMessage(""), 2500);
-  };
-
-  const toggleFeatured = (id) => {
-    setReviews((prev) =>
-      prev.map((review) =>
-        review.id === id
-          ? { ...review, featured: !review.featured }
-          : review
-      )
-    );
-  };
-
-  const deleteReview = (id) => {
-    if (!window.confirm("Are you sure you want to delete this review?")) {
-      return;
+    setSaving(true);
+    setMessage("");
+    try {
+      await apiRequest(`vendor/reviews/${review.id}/reply/`, {
+        method: review.reply ? "PATCH" : "POST",
+        body: { reply: replyText.trim() },
+      });
+      setReplyingTo(null);
+      setReplyText("");
+      setMessage("Reply saved.");
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setSaving(false);
     }
-
-    setReviews((prev) => prev.filter((review) => review.id !== id));
   };
 
   return (
@@ -215,14 +142,8 @@ export default function SellerReviewsPage() {
         </p>
       </div>
 
-      {/* Demo Notice */}
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Demo data: Reviews and replies are stored in frontend state only.
-        Real customer reviews will come from the backend API.
-      </div>
-
       {message && (
-        <div className="flex items-center justify-between rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+        <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700">
           {message}
           <button onClick={() => setMessage("")}>
             <X size={16} />
@@ -237,7 +158,7 @@ export default function SellerReviewsPage() {
           value={`${averageRating} / 5`}
           icon={Star}
           color="bg-amber-50 text-amber-600"
-          description="Based on displayed reviews"
+          description="Published reviews"
         />
 
         <StatCard
@@ -341,7 +262,8 @@ export default function SellerReviewsPage() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search customer, product or review..."
+                maxLength={150}
+                placeholder="Search product, SKU or review..."
                 className="w-full rounded-lg border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-red-400"
               />
             </div>
@@ -354,7 +276,10 @@ export default function SellerReviewsPage() {
 
               <select
                 value={ratingFilter}
-                onChange={(e) => setRatingFilter(e.target.value)}
+                onChange={(e) => {
+                  setRatingFilter(e.target.value);
+                  setPage(1);
+                }}
                 className="w-full appearance-none rounded-lg border border-gray-200 bg-white py-2.5 pl-9 pr-8 text-sm outline-none focus:border-red-400 sm:w-44"
               >
                 <option value="All">All Ratings</option>
@@ -370,53 +295,47 @@ export default function SellerReviewsPage() {
 
         {/* Reviews */}
         <div className="divide-y divide-gray-100">
-          {filteredReviews.map((review) => (
+          {!loading && reviews.map((review) => (
             <div key={review.id} className="p-5">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex items-start gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-50 font-semibold text-red-600">
-                    {review.initials}
+                    {review.customer_alias.charAt(0)}
                   </div>
 
                   <div>
                     <h3 className="font-semibold text-gray-900">
-                      {review.customer}
+                      {review.customer_alias}
                     </h3>
 
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       <RatingStars rating={review.rating} />
 
                       <span className="text-xs text-gray-400">
-                        {review.date}
+                        {new Date(review.created_at).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" })}
                       </span>
                     </div>
 
                     <div className="mt-2 flex items-center gap-1.5 text-xs text-gray-500">
                       <Package size={13} />
-                      {review.product}
+                      {review.product_name}
                     </div>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  {review.featured && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
-                      <Award size={13} />
-                      Featured
-                    </span>
-                  )}
-
                   <button
-                    onClick={() => toggleFeatured(review.id)}
-                    className="text-xs font-semibold text-gray-500 hover:text-red-600"
+                    disabled
+                    title="Not supported by the seller API"
+                    className="cursor-not-allowed text-xs font-semibold text-gray-300"
                   >
-                    {review.featured ? "Unfeature" : "Feature"}
+                    Feature
                   </button>
-
                   <button
-                    onClick={() => deleteReview(review.id)}
+                    disabled
+                    title="Sellers cannot delete reviews"
                     aria-label="Delete review"
-                    className="text-gray-400 hover:text-red-600"
+                    className="cursor-not-allowed text-gray-300"
                   >
                     <Trash2 size={16} />
                   </button>
@@ -424,13 +343,9 @@ export default function SellerReviewsPage() {
               </div>
 
               <p className="mt-4 text-sm leading-6 text-gray-600">
-                {review.review}
+                {review.title && <strong className="block text-gray-800">{review.title}</strong>}
+                {review.content}
               </p>
-
-              <div className="mt-3 flex items-center gap-1.5 text-xs text-gray-400">
-                <ThumbsUp size={14} />
-                {review.helpful} people found this helpful
-              </div>
 
               {/* Existing Reply */}
               {review.reply && (
@@ -448,6 +363,7 @@ export default function SellerReviewsPage() {
                       setReplyingTo(review.id);
                       setReplyText(review.reply);
                     }}
+                    disabled={!review.allowed_actions.includes("edit_reply")}
                     className="mt-2 text-xs font-semibold text-red-600 hover:text-red-700"
                   >
                     Edit Reply
@@ -478,8 +394,8 @@ export default function SellerReviewsPage() {
                     </button>
 
                     <button
-                      onClick={() => handleReply(review.id)}
-                      disabled={!replyText.trim()}
+                      onClick={() => handleReply(review)}
+                      disabled={saving || !replyText.trim()}
                       className="inline-flex items-center gap-2 rounded-lg bg-red-500 px-4 py-2 text-xs font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Send size={13} />
@@ -491,9 +407,10 @@ export default function SellerReviewsPage() {
                 <button
                   onClick={() => {
                     setReplyingTo(review.id);
-                    setReplyText("");
+                    setReplyText(review.reply || "");
                   }}
-                  className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-red-600 hover:text-red-700"
+                  disabled={!review.allowed_actions.includes(review.reply ? "edit_reply" : "reply")}
+                  className="disabled:opacity-50 mt-4 inline-flex items-center gap-2 text-xs font-semibold text-red-600 hover:text-red-700"
                 >
                   <MessageSquare size={14} />
                   {review.reply ? "Edit Response" : "Reply to Review"}
@@ -502,7 +419,9 @@ export default function SellerReviewsPage() {
             </div>
           ))}
 
-          {filteredReviews.length === 0 && (
+          {loading && <p className="py-14 text-center text-sm text-gray-500">Loading reviews...</p>}
+
+          {!loading && reviews.length === 0 && (
             <div className="py-14 text-center">
               <MessageSquare
                 size={35}
@@ -519,7 +438,12 @@ export default function SellerReviewsPage() {
         </div>
 
         <div className="border-t border-gray-100 px-5 py-4 text-sm text-gray-500">
-          Showing {filteredReviews.length} of {reviews.length} reviews
+          Showing {reviews.length} of {count} reviews
+          <span className="ml-4 inline-flex items-center gap-2">
+            <button type="button" disabled={loading || page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Previous</button>
+            <span>{page} / {totalPages}</span>
+            <button type="button" disabled={loading || page >= totalPages} onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Next</button>
+          </span>
         </div>
       </div>
     </div>

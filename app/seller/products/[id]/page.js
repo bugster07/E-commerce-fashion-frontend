@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import {
   ArrowLeft,
   Package,
@@ -13,145 +13,152 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
+  Power,
 } from "lucide-react";
 
 import { apiRequest } from "../../../../lib/api";
 
 const emptyForm = {
-  name: "",
-  description: "",
-  category: "",
-  brand: "",
   sku: "",
-  price: "",
-  salePrice: "",
-  status: "Draft",
+  mrp: "",
+  sellingPrice: "",
 };
 
+const unwrap = (response) =>
+  response?.data?.data ?? response?.data ?? response;
+
 const getList = (response) => {
-  if (Array.isArray(response)) return response;
-  if (Array.isArray(response?.results)) return response.results;
-  if (Array.isArray(response?.data?.results)) return response.data.results;
-  if (Array.isArray(response?.data)) return response.data;
+  const data = unwrap(response);
+
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.results)) return data.results;
+  if (Array.isArray(data?.data)) return data.data;
+
   return [];
 };
 
-const getPrice = (product) => {
-  const pricing = product?.pricing || {};
+const formatStatus = (status) => {
+  if (!status) return "Unknown";
 
-  return (
-    pricing.selling_price ??
-    pricing.final_price ??
-    pricing.price ??
-    product?.selling_price ??
-    product?.price ??
-    ""
-  );
+  return String(status)
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 };
 
 export default function EditProductPage() {
   const params = useParams();
-  const router = useRouter();
-  const productId = params.id;
+  const offerId = params?.id;
 
   const [form, setForm] = useState(emptyForm);
-  const [categories, setCategories] = useState([]);
-  const [brands, setBrands] = useState([]);
+
+  const [offer, setOffer] = useState(null);
+  const [masterProduct, setMasterProduct] = useState(null);
+  const [price, setPrice] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [changingStatus, setChangingStatus] = useState(false);
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
   const updateField = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+
     setError("");
     setSuccess("");
   };
 
   // -----------------------------------------
-  // LOAD PRODUCT, CATEGORIES AND BRANDS
+  // FETCH SELLER OFFER, MASTER PRODUCT & PRICE
   // -----------------------------------------
 
   const fetchData = useCallback(async () => {
-    if (!productId) return;
+    if (!offerId) return;
 
     setLoading(true);
     setError("");
-    setSuccess("");
 
     try {
-      const [productResponse, categoryResponse, brandResponse] =
-        await Promise.all([
-          apiRequest(`catalog/products/${productId}/`, {
-            method: "GET",
-            authenticated: true,
-          }),
-          apiRequest("catalog/categories/?page_size=100", {
-            method: "GET",
-            authenticated: true,
-          }),
-          apiRequest("catalog/brands/?page_size=100", {
-            method: "GET",
-            authenticated: true,
-          }),
-        ]);
+      // First fetch the seller's offer.
+      const offerResponse = await apiRequest(
+        `vendor/offers/${offerId}/`,
+        {
+          method: "GET",
+          authenticated: true,
+        }
+      );
 
-      const product = productResponse?.data || productResponse;
+      const offerData = unwrap(offerResponse);
 
-      if (!product?.id) {
-        throw new Error("Product details could not be loaded.");
+      if (!offerData?.offer_id) {
+        throw new Error("Seller offer details could not be loaded.");
       }
 
-      const categoryList = getList(categoryResponse);
-      const brandList = getList(brandResponse);
+      setOffer(offerData);
 
-      setCategories(categoryList);
-      setBrands(brandList);
+      // Fetch master product and offer pricing.
+      const [masterResponse, priceResponse] = await Promise.all([
+        apiRequest(
+          `vendor/offers/masters/${offerData.product_id}/`,
+          {
+            method: "GET",
+            authenticated: true,
+          }
+        ),
 
-      const categoryId =
-        typeof product.category === "object"
-          ? product.category?.id
-          : product.category || "";
+        apiRequest(
+          `vendor/offers/${offerId}/prices/?currency=INR&include_inactive=true`,
+          {
+            method: "GET",
+            authenticated: true,
+          }
+        ),
+      ]);
 
-      const brandId =
-        typeof product.brand === "object"
-          ? product.brand?.id
-          : product.brand || "";
+      const masterData = unwrap(masterResponse);
+      const priceList = getList(priceResponse);
 
-      const pricing = product.pricing || {};
+      setMasterProduct(masterData);
+
+      // Prefer active price, otherwise use the latest available price.
+      const selectedPrice =
+        priceList.find((item) => item.is_active) ||
+        priceList[0] ||
+        null;
+
+      setPrice(selectedPrice);
 
       setForm({
-        name: product.name || "",
-        description:
-          product.description ||
-          product.short_description ||
-          "",
-        category: categoryId,
-        brand: brandId || "",
-        sku: product.sku || "",
-        price: String(
-          pricing.mrp ?? pricing.selling_price ?? getPrice(product)
-        ),
-        salePrice: String(
-          pricing.selling_price ?? getPrice(product)
-        ),
-        status: product.is_active === false ? "Draft" : "Active",
+        sku: offerData.seller_sku || "",
+        mrp: selectedPrice?.mrp != null
+          ? String(selectedPrice.mrp)
+          : "",
+        sellingPrice: selectedPrice?.selling_price != null
+          ? String(selectedPrice.selling_price)
+          : "",
       });
+
     } catch (err) {
-      console.error("Product details error:", err);
-      setError(err.message || "Unable to load product details.");
+      console.error("Seller offer details error:", err);
+
+      setError(
+        err.message || "Unable to load seller offer details."
+      );
     } finally {
       setLoading(false);
     }
-  }, [productId]);
+  }, [offerId]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
   // -----------------------------------------
-  // UPDATE PRODUCT
+  // UPDATE SELLER SKU AND OFFER PRICING
   // -----------------------------------------
 
   const handleSubmit = async (event) => {
@@ -160,63 +167,127 @@ export default function EditProductPage() {
     setError("");
     setSuccess("");
 
-    if (!form.name.trim() || !form.category || !form.price) {
-      setError("Please complete all required product fields.");
+    if (!form.sku.trim()) {
+      setError("Please enter your Seller SKU.");
       return;
     }
 
-    const regularPrice = Number(form.price);
-    const salePrice = Number(form.salePrice || form.price);
+    const mrp = Number(form.mrp);
+    const sellingPrice = Number(form.sellingPrice);
 
     if (
-      !Number.isFinite(regularPrice) ||
-      regularPrice <= 0 ||
-      !Number.isFinite(salePrice) ||
-      salePrice <= 0
+      !Number.isFinite(mrp) ||
+      mrp <= 0 ||
+      !Number.isFinite(sellingPrice) ||
+      sellingPrice <= 0
     ) {
       setError("Please enter valid product prices.");
       return;
     }
 
-    if (salePrice > regularPrice) {
+    if (sellingPrice > mrp) {
       setError("Selling price cannot be greater than MRP.");
+      return;
+    }
+
+    if (!price?.id) {
+      setError(
+        "No existing offer price was found. Please contact your backend developer to verify the offer pricing setup."
+      );
       return;
     }
 
     try {
       setSaving(true);
 
-      const payload = {
-        name: form.name.trim(),
-        description: form.description.trim(),
-        category: form.category,
-        brand: form.brand || null,
-        sku: form.sku.trim(),
-        is_active: form.status === "Active",
-        pricing: {
-          currency: "INR",
-          mrp: regularPrice.toFixed(2),
-          selling_price: salePrice.toFixed(2),
-          is_active: true,
-        },
-      };
+      // Update seller-specific SKU.
+      if (form.sku.trim() !== (offer?.seller_sku || "")) {
+        await apiRequest(`vendor/offers/${offerId}/`, {
+          method: "PATCH",
+          authenticated: true,
+          body: {
+            seller_sku: form.sku.trim(),
+          },
+        });
+      }
 
-      await apiRequest(`catalog/products/${productId}/`, {
-        method: "PATCH",
-        authenticated: true,
-        body: payload,
-      });
+      // Update offer price.
+      if (
+        String(price.mrp) !== mrp.toFixed(2) ||
+        String(price.selling_price) !== sellingPrice.toFixed(2)
+      ) {
+        await apiRequest(
+          `vendor/offers/${offerId}/prices/${price.id}/`,
+          {
+            method: "PATCH",
+            authenticated: true,
+            body: {
+              mrp: mrp.toFixed(2),
+              selling_price: sellingPrice.toFixed(2),
+            },
+          }
+        );
+      }
 
-      setSuccess("Product updated successfully.");
-
-      // Refresh product information from the server.
       await fetchData();
-      setSuccess("Product updated successfully.");
+
+      setSuccess("Seller offer updated successfully.");
+
     } catch (err) {
-      console.error("Product update error:", err);
-      setError(err.message || "Unable to update product.");
+      console.error("Seller offer update error:", err);
+
+      setError(
+        err.message || "Unable to update seller offer."
+      );
     } finally {
       setSaving(false);
+    }
+  };
+
+  // -----------------------------------------
+  // DEACTIVATE / REACTIVATE SELLER OFFER
+  // -----------------------------------------
+
+  const handleStatusChange = async () => {
+    if (!offerId || !offer) return;
+
+    const isDisabled = Boolean(offer.seller_disabled);
+
+    const action = isDisabled ? "reactivate" : "deactivate";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${action} this seller offer?`
+    );
+
+    if (!confirmed) return;
+
+    setChangingStatus(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      await apiRequest(
+        `vendor/offers/${offerId}/${action}/`,
+        {
+          method: "POST",
+          authenticated: true,
+        }
+      );
+
+      await fetchData();
+
+      setSuccess(
+        `Seller offer ${action}d successfully.`
+      );
+
+    } catch (err) {
+      console.error("Offer status error:", err);
+
+      setError(
+        err.message || `Unable to ${action} seller offer.`
+      );
+    } finally {
+      setChangingStatus(false);
     }
   };
 
@@ -232,9 +303,13 @@ export default function EditProductPage() {
   if (loading) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center">
-        <RefreshCw className="animate-spin text-red-500" size={30} />
+        <RefreshCw
+          className="animate-spin text-red-500"
+          size={30}
+        />
+
         <p className="mt-4 text-sm font-semibold text-gray-500">
-          Loading product details...
+          Loading seller offer details...
         </p>
       </div>
     );
@@ -259,7 +334,7 @@ export default function EditProductPage() {
         </Link>
 
         <p className="text-xs text-gray-400">
-          Seller / Products / Edit
+          Seller / Products / Edit Offer
         </p>
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -269,12 +344,12 @@ export default function EditProductPage() {
             </h1>
 
             <p className="mt-1 text-sm text-gray-500">
-              Update your product information and pricing.
+              Manage your seller SKU and offer pricing.
             </p>
           </div>
 
           <span className="rounded-full bg-green-50 px-4 py-2 text-[10px] font-bold text-green-600">
-            Product ID: {productId}
+            Offer ID: {offerId}
           </span>
         </div>
       </div>
@@ -305,9 +380,10 @@ export default function EditProductPage() {
 
       <form onSubmit={handleSubmit} className="space-y-6">
 
-        {/* BASIC INFORMATION */}
+        {/* MASTER PRODUCT INFORMATION - READ ONLY */}
 
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm md:p-7">
+
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-red-50 p-3 text-red-600">
               <Package size={20} />
@@ -315,91 +391,60 @@ export default function EditProductPage() {
 
             <div>
               <h2 className="text-base font-bold text-gray-900">
-                Basic Information
+                Product Information
               </h2>
+
               <p className="text-xs text-gray-400">
-                Edit your product details.
+                Master catalog information.
               </p>
             </div>
           </div>
 
-          <div className="mt-6 space-y-5">
-            <div>
-              <label className={labelClass}>Product Name *</label>
-              <input
-                value={form.name}
-                onChange={(e) => updateField("name", e.target.value)}
-                placeholder="Product name"
-                className={inputClass}
-                required
-              />
-            </div>
+          <div className="mt-6 space-y-4">
 
             <div>
-              <label className={labelClass}>Description</label>
-              <textarea
-                rows={5}
-                value={form.description}
-                onChange={(e) =>
-                  updateField("description", e.target.value)
-                }
-                placeholder="Product description..."
-                className={inputClass}
-              />
-            </div>
+              <label className={labelClass}>
+                Product Name
+              </label>
 
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <div>
-                <label className={labelClass}>Category *</label>
-                <select
-                  value={form.category}
-                  onChange={(e) =>
-                    updateField("category", e.target.value)
-                  }
-                  className={inputClass}
-                  required
-                >
-                  <option value="">Select Category</option>
-
-                  {categories.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-
-                {categories.length === 0 && (
-                  <p className="mt-2 text-xs text-amber-600">
-                    No categories are available.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className={labelClass}>Brand</label>
-                <select
-                  value={form.brand}
-                  onChange={(e) =>
-                    updateField("brand", e.target.value)
-                  }
-                  className={inputClass}
-                >
-                  <option value="">No Brand</option>
-
-                  {brands.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
+              <div className={inputClass}>
+                {masterProduct?.name || "Product name unavailable"}
               </div>
             </div>
+
+            <div>
+              <label className={labelClass}>
+                Description
+              </label>
+
+              <div className={`${inputClass} min-h-24 whitespace-pre-wrap`}>
+                {masterProduct?.description || "No description available."}
+              </div>
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                Catalog Product ID
+              </label>
+
+              <div className={inputClass}>
+                {offer?.product_id || "-"}
+              </div>
+            </div>
+
           </div>
+
+          <p className="mt-4 text-xs text-gray-400">
+            Product name and description are managed in the master
+            catalog and cannot be changed from the seller panel.
+          </p>
+
         </section>
 
         {/* PRICING */}
 
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm md:p-7">
+
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-green-50 p-3 text-green-600">
               <IndianRupee size={20} />
@@ -407,26 +452,32 @@ export default function EditProductPage() {
 
             <div>
               <h2 className="text-base font-bold text-gray-900">
-                Pricing
+                Offer Pricing
               </h2>
+
               <p className="text-xs text-gray-400">
-                Update product prices.
+                Manage your seller offer prices.
               </p>
             </div>
           </div>
 
           <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+
             <div>
               <label className={labelClass}>
                 Regular Price / MRP (₹) *
               </label>
+
               <input
                 type="number"
                 min="0.01"
                 step="0.01"
-                value={form.price}
-                onChange={(e) => updateField("price", e.target.value)}
+                value={form.mrp}
+                onChange={(e) =>
+                  updateField("mrp", e.target.value)
+                }
                 className={inputClass}
+                placeholder="Enter MRP"
                 required
               />
             </div>
@@ -435,24 +486,36 @@ export default function EditProductPage() {
               <label className={labelClass}>
                 Selling Price (₹) *
               </label>
+
               <input
                 type="number"
                 min="0.01"
                 step="0.01"
-                value={form.salePrice}
+                value={form.sellingPrice}
                 onChange={(e) =>
-                  updateField("salePrice", e.target.value)
+                  updateField("sellingPrice", e.target.value)
                 }
                 className={inputClass}
+                placeholder="Enter selling price"
                 required
               />
             </div>
+
           </div>
+
+          {price && (
+            <p className="mt-4 text-xs text-gray-400">
+              Currency: {price.currency || "INR"} ·
+              Price ID: {price.id}
+            </p>
+          )}
+
         </section>
 
-        {/* PRODUCT IDENTIFICATION */}
+        {/* SELLER IDENTIFICATION */}
 
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm md:p-7">
+
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
               <Layers size={20} />
@@ -462,48 +525,116 @@ export default function EditProductPage() {
               <h2 className="text-base font-bold text-gray-900">
                 Product Identification
               </h2>
+
               <p className="text-xs text-gray-400">
-                Update product SKU.
+                Your seller-specific product details.
               </p>
             </div>
           </div>
 
           <div className="mt-6">
-            <label className={labelClass}>SKU</label>
+            <label className={labelClass}>
+              Seller SKU *
+            </label>
+
             <input
               value={form.sku}
-              onChange={(e) => updateField("sku", e.target.value)}
-              placeholder="Product SKU"
+              onChange={(e) =>
+                updateField("sku", e.target.value)
+              }
+              placeholder="Enter seller SKU"
               className={inputClass}
+              required
             />
           </div>
 
           <p className="mt-3 text-xs text-gray-400">
-            Stock quantity and variants are managed through their
-            respective inventory and variant APIs.
+            This SKU identifies your seller offer. The master
+            catalog SKU is not editable here.
           </p>
+
         </section>
 
-        {/* STATUS */}
+        {/* OFFER STATUS */}
 
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm md:p-7">
-          <h2 className="text-base font-bold text-gray-900">
-            Product Status
-          </h2>
 
-          <select
-            value={form.status}
-            onChange={(e) => updateField("status", e.target.value)}
-            className={inputClass}
-          >
-            <option value="Active">Active</option>
-            <option value="Draft">Draft</option>
-          </select>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+
+            <div>
+              <h2 className="text-base font-bold text-gray-900">
+                Offer Status
+              </h2>
+
+              <p className="mt-1 text-xs text-gray-400">
+                Current status of your seller offer.
+              </p>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+
+                <span className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-700">
+                  {formatStatus(offer?.status)}
+                </span>
+
+                {offer?.seller_disabled && (
+                  <span className="rounded-full bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600">
+                    Seller Disabled
+                  </span>
+                )}
+
+                {offer?.admin_suspended && (
+                  <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-600">
+                    Admin Suspended
+                  </span>
+                )}
+
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleStatusChange}
+              disabled={
+                changingStatus ||
+                offer?.admin_suspended
+              }
+              className={`flex items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                offer?.seller_disabled
+                  ? "bg-green-600 text-white hover:bg-green-700"
+                  : "bg-red-600 text-white hover:bg-red-700"
+              }`}
+            >
+              {changingStatus ? (
+                <RefreshCw
+                  size={15}
+                  className="animate-spin"
+                />
+              ) : (
+                <Power size={15} />
+              )}
+
+              {changingStatus
+                ? "Updating..."
+                : offer?.seller_disabled
+                  ? "Reactivate Offer"
+                  : "Deactivate Offer"}
+            </button>
+
+          </div>
+
+          {offer?.admin_suspended && (
+            <p className="mt-4 text-xs text-amber-600">
+              This offer is suspended by the administrator.
+              Contact the administrator for further assistance.
+            </p>
+          )}
+
         </section>
 
         {/* ACTIONS */}
 
         <div className="flex flex-wrap justify-end gap-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+
           <Link
             href="/seller/products"
             className="rounded-xl border border-gray-200 px-5 py-3 text-xs font-bold text-gray-600 hover:bg-gray-50"
@@ -517,14 +648,19 @@ export default function EditProductPage() {
             className="flex items-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-xs font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? (
-              <RefreshCw size={16} className="animate-spin" />
+              <RefreshCw
+                size={16}
+                className="animate-spin"
+              />
             ) : (
               <Save size={16} />
             )}
 
             {saving ? "Saving Changes..." : "Save Changes"}
           </button>
+
         </div>
+
       </form>
     </div>
   );

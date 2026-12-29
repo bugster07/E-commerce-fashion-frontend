@@ -144,7 +144,7 @@ export default function SellerInventoryPage() {
       setLoadError("");
 
       const response = await apiRequest(
-        "inventory/?page_size=100",
+        "vendor/inventory/?page_size=100",
         {
           method: "GET",
           authenticated: true,
@@ -152,14 +152,29 @@ export default function SellerInventoryPage() {
       );
 
       const inventoryList = getList(response);
+      const hydratedInventory = await Promise.all(inventoryList.map(async (item) => {
+        try {
+          const master = await apiRequest(
+            `vendor/offers/masters/${item.product_id}/`,
+            { method: "GET", authenticated: true }
+          );
+          return {
+            ...item,
+            product_detail: master,
+            product_name: master?.name || "Catalog product",
+          };
+        } catch {
+          return { ...item, product_name: "Catalog product" };
+        }
+      }));
 
-      setInventory(inventoryList);
+      setInventory(hydratedInventory);
     } catch (error) {
       console.error("Inventory loading failed:", error);
 
       setLoadError(
         error.status === 403
-          ? "You do not currently have permission to access inventory management. The inventory API requires the appropriate staff permissions."
+          ? "You do not currently have permission to access inventory management. The inventory API requires the an active vendor OWNER membership."
           : error.status === 401
             ? "Your session has expired. Please log in again."
             : error.message || "Unable to load inventory."
@@ -283,12 +298,11 @@ export default function SellerInventoryPage() {
       const isStockIn = adjustment.type === "add";
 
       const endpoint = isStockIn
-        ? `inventory/${selectedItem.id}/stock-in/`
-        : `inventory/${selectedItem.id}/stock-out/`;
+        ? `vendor/inventory/${selectedItem.id}/stock-in/`
+        : `vendor/inventory/${selectedItem.id}/stock-out/`;
 
       const payload = {
         quantity,
-        movement_type: isStockIn ? "STOCK_IN" : "STOCK_OUT",
         reason: adjustment.note.trim(),
       };
 

@@ -1,9 +1,9 @@
-
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { apiRequest } from "../../../../lib/api";
 import {
   ArrowLeft,
   Package,
@@ -21,101 +21,20 @@ import {
   IndianRupee,
 } from "lucide-react";
 
-const sampleOrders = {
-  "STY-1024": {
-    id: "STY-1024",
-    date: "26 December 2026",
-    status: "Processing",
-    payment: "Paid",
-    paymentMethod: "UPI",
-    customer: {
-      name: "Aarav Sharma",
-      email: "aarav@example.com",
-      phone: "+91 98765 43210",
-    },
-    address: {
-      name: "Aarav Sharma",
-      line1: "House No. 24, Civil Lines",
-      line2: "Near City Mall",
-      city: "Jhansi",
-      state: "Uttar Pradesh",
-      pincode: "284001",
-    },
-    products: [
-      {
-        id: 1,
-        name: "Oversized Essential T-Shirt",
-        variant: "Black / XL",
-        sku: "STY-TSH-001",
-        price: 1299,
-        quantity: 1,
-      },
-      {
-        id: 2,
-        name: "Classic Relaxed Fit Shirt",
-        variant: "White / L",
-        sku: "STY-SHT-002",
-        price: 1200,
-        quantity: 1,
-      },
-    ],
-    subtotal: 2499,
-    shipping: 0,
-    discount: 0,
-    total: 2499,
-  },
+const titleCase = (v) =>
+  String(v || "")
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/^\w/, (c) => c.toUpperCase());
 
-  "STY-1023": {
-    id: "STY-1023",
-    date: "25 December 2026",
-    status: "Shipped",
-    payment: "Paid",
-    paymentMethod: "Credit Card",
-    customer: {
-      name: "Priya Verma",
-      email: "priya@example.com",
-      phone: "+91 98765 12345",
-    },
-    address: {
-      name: "Priya Verma",
-      line1: "12, Gomti Nagar",
-      line2: "Near City Centre",
-      city: "Lucknow",
-      state: "Uttar Pradesh",
-      pincode: "226010",
-    },
-    products: [
-      {
-        id: 1,
-        name: "Premium Cotton Hoodie",
-        variant: "Grey / M",
-        sku: "STY-HOD-001",
-        price: 1999,
-        quantity: 1,
-      },
-      {
-        id: 2,
-        name: "Minimal Graphic Tee",
-        variant: "Black / L",
-        sku: "STY-TSH-003",
-        price: 1300,
-        quantity: 2,
-      },
-    ],
-    subtotal: 4599,
-    shipping: 0,
-    discount: 0,
-    total: 4599,
-  },
+const stepByStatus = {
+  PENDING: 0,
+  CONFIRMED: 0,
+  PROCESSING: 1,
+  PACKED: 1,
+  SHIPPED: 2,
+  DELIVERED: 3,
 };
-
-const statusOptions = [
-  "Pending",
-  "Processing",
-  "Shipped",
-  "Delivered",
-  "Cancelled",
-];
 
 const timelineSteps = [
   { label: "Order Placed", description: "Customer placed the order." },
@@ -138,24 +57,39 @@ function SectionCard({ title, icon: Icon, children }) {
 
 export default function SellerOrderDetailsPage() {
   const params = useParams();
-  const router = useRouter();
+  const orderId = params.id;
 
-  const orderId = decodeURIComponent(params.id || "");
-  const order = sampleOrders[orderId];
-
-  const [status, setStatus] = useState(order?.status || "Pending");
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [action, setAction] = useState("");
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  if (!order) {
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+
+    apiRequest(`vendor/orders/${orderId}/`)
+      .then((data) => active && setOrder(data))
+      .catch((err) => active && setError(err.message))
+      .finally(() => active && setLoading(false));
+
+    return () => {
+      active = false;
+    };
+  }, [orderId]);
+
+  if (loading || !order) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
         <Package size={45} className="text-gray-300" />
         <h2 className="mt-4 text-xl font-bold text-gray-800">
-          Order not found
+          {loading ? "Loading order..." : "Could not load order"}
         </h2>
-        <p className="mt-2 text-sm text-gray-500">
-          This order is not available in the current demo data.
-        </p>
+        {!loading && <p className="mt-2 text-sm text-gray-500">{error}</p>}
         <Link
           href="/seller/orders"
           className="mt-5 rounded-lg bg-red-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-600"
@@ -166,23 +100,41 @@ export default function SellerOrderDetailsPage() {
     );
   }
 
-  const subtotal = order.products.reduce(
-    (sum, product) => sum + product.price * product.quantity,
-    0
-  );
+  const money = (value) =>
+    new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: order.currency,
+    }).format(Number(value));
 
-  const currentStep = timelineSteps.findIndex(
-    (step) => step.label === status
-  );
+  const address = order.shipping_address || {};
+  const canCancel = order.allowed_actions.includes("cancel");
+  const currentStep = stepByStatus[order.status] ?? 0;
+  const discount =
+    Number(order.discount_total) + Number(order.coupon_discount_total);
 
-  const handleStatusUpdate = () => {
-    if (status === "Cancelled") {
-      setMessage("Order marked as cancelled in this demo.");
-    } else {
-      setMessage(`Order status updated to ${status} in this demo.`);
+  const handleStatusUpdate = async () => {
+    setError("");
+    setMessage("");
+    if (!reason.trim()) {
+      setError("Enter a cancellation reason.");
+      return;
     }
 
-    setTimeout(() => setMessage(""), 3000);
+    setSaving(true);
+    try {
+      const updated = await apiRequest(`vendor/orders/${orderId}/cancel/`, {
+        method: "POST",
+        body: { reason: reason.trim() },
+      });
+      setOrder(updated);
+      setAction("");
+      setReason("");
+      setMessage("Order cancelled.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -199,12 +151,16 @@ export default function SellerOrderDetailsPage() {
           </Link>
 
           <h1 className="text-2xl font-bold text-gray-900">
-            Order #{order.id}
+            Order #{order.suborder_number}
           </h1>
 
           <p className="mt-1 flex items-center gap-2 text-sm text-gray-500">
             <CalendarDays size={15} />
-            Placed on {order.date}
+            Placed on{" "}
+            {new Date(order.order_date).toLocaleDateString("en-IN", {
+              dateStyle: "long",
+              timeZone: "Asia/Kolkata",
+            })}
           </p>
         </div>
 
@@ -217,11 +173,11 @@ export default function SellerOrderDetailsPage() {
         </button>
       </div>
 
-      {/* Demo Notice */}
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Demo order details. Status changes are temporary and will not be saved
-        after refreshing the page.
-      </div>
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
       {message && (
         <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
@@ -236,10 +192,10 @@ export default function SellerOrderDetailsPage() {
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <span className="rounded-full bg-red-50 px-4 py-2 text-sm font-semibold text-red-600">
-              {status}
+              {titleCase(order.status)}
             </span>
             <span className="text-sm text-gray-400">
-              Payment: {order.payment}
+              Payment: {titleCase(order.payment_status)}
             </span>
           </div>
         </div>
@@ -250,22 +206,33 @@ export default function SellerOrderDetailsPage() {
           </label>
 
           <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            value={action}
+            onChange={(e) => setAction(e.target.value)}
+            disabled={!canCancel || saving}
             className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-red-400"
           >
-            {statusOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
+            <option value="">
+              {canCancel ? titleCase(order.status) : "No actions available"}
+            </option>
+            {canCancel && <option value="CANCELLED">Cancelled</option>}
           </select>
+
+          {action === "CANCELLED" && (
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={500}
+              placeholder="Cancellation reason"
+              className="mt-3 w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-red-400"
+            />
+          )}
 
           <button
             onClick={handleStatusUpdate}
-            className="mt-3 w-full rounded-lg bg-red-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-600"
+            disabled={action !== "CANCELLED" || saving}
+            className="disabled:opacity-50 mt-3 w-full rounded-lg bg-red-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-600"
           >
-            Update Status
+            {saving ? "Updating..." : "Update Status"}
           </button>
         </div>
       </div>
@@ -276,20 +243,20 @@ export default function SellerOrderDetailsPage() {
           {/* Products */}
           <SectionCard title="Ordered Products" icon={Package}>
             <div className="space-y-5">
-              {order.products.map((product) => (
+              {order.items.map((product) => (
                 <div
                   key={product.id}
                   className="flex flex-col justify-between gap-3 border-b border-gray-100 pb-5 last:border-0 last:pb-0 sm:flex-row sm:items-center"
                 >
                   <div>
                     <h3 className="font-semibold text-gray-800">
-                      {product.name}
+                      {product.product_name}
                     </h3>
                     <p className="mt-1 text-sm text-gray-500">
-                      {product.variant}
+                      {Object.values(product.variant_attributes || {}).join(" / ")}
                     </p>
                     <p className="mt-1 text-xs text-gray-400">
-                      SKU: {product.sku}
+                      SKU: {product.seller_sku}
                     </p>
                   </div>
 
@@ -298,10 +265,7 @@ export default function SellerOrderDetailsPage() {
                       Qty: {product.quantity}
                     </p>
                     <p className="font-semibold text-gray-900">
-                      ₹
-                      {(product.price * product.quantity).toLocaleString(
-                        "en-IN"
-                      )}
+                      {money(product.line_total)}
                     </p>
                   </div>
                 </div>
@@ -312,28 +276,46 @@ export default function SellerOrderDetailsPage() {
             <div className="mt-6 space-y-3 border-t border-gray-100 pt-5">
               <div className="flex justify-between text-sm text-gray-500">
                 <span>Subtotal</span>
-                <span>₹{subtotal.toLocaleString("en-IN")}</span>
+                <span>{money(order.subtotal)}</span>
               </div>
 
               <div className="flex justify-between text-sm text-gray-500">
                 <span>Shipping</span>
                 <span>
-                  {order.shipping === 0
+                  {Number(order.shipping_charge) === 0
                     ? "Free"
-                    : `₹${order.shipping.toLocaleString("en-IN")}`}
+                    : money(order.shipping_charge)}
                 </span>
               </div>
 
               <div className="flex justify-between text-sm text-gray-500">
                 <span>Discount</span>
                 <span>
-                  -₹{order.discount.toLocaleString("en-IN")}
+                  -{money(discount)}
                 </span>
               </div>
 
+              {[
+                ["Tax", order.tax_total],
+                ["Shipping tax", order.shipping_tax],
+                ["Shipping discount", order.shipping_discount],
+                ["COD fee", order.cod_fee],
+                ["COD tax", order.cod_tax],
+              ]
+                .filter(([, value]) => Number(value) > 0)
+                .map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex justify-between text-sm text-gray-500"
+                  >
+                    <span>{label}</span>
+                    <span>{money(value)}</span>
+                  </div>
+                ))}
+
               <div className="flex justify-between border-t border-gray-100 pt-4 text-base font-bold text-gray-900">
                 <span>Total Amount</span>
-                <span>₹{order.total.toLocaleString("en-IN")}</span>
+                <span>{money(order.grand_total)}</span>
               </div>
             </div>
           </SectionCard>
@@ -343,7 +325,7 @@ export default function SellerOrderDetailsPage() {
             <div className="space-y-6">
               {timelineSteps.map((step, index) => {
                 const completed =
-                  status !== "Cancelled" &&
+                  !["CANCELLED", "EXPIRED"].includes(order.status) &&
                   currentStep >= index;
 
                 return (
@@ -388,7 +370,7 @@ export default function SellerOrderDetailsPage() {
                 );
               })}
 
-              {status === "Cancelled" && (
+              {order.status === "CANCELLED" && (
                 <div className="flex items-center gap-3 rounded-lg bg-red-50 p-3 text-sm text-red-600">
                   <XCircle size={18} />
                   This order has been cancelled.
@@ -403,18 +385,18 @@ export default function SellerOrderDetailsPage() {
           {/* Customer */}
           <SectionCard title="Customer Details" icon={User}>
             <h3 className="font-semibold text-gray-900">
-              {order.customer.name}
+              {order.customer_display_name}
             </h3>
 
             <div className="mt-4 space-y-3">
               <p className="flex items-center gap-2 text-sm text-gray-500">
                 <Mail size={15} />
-                {order.customer.email}
+                Email not provided
               </p>
 
               <p className="flex items-center gap-2 text-sm text-gray-500">
                 <Phone size={15} />
-                {order.customer.phone}
+                {address.phone}
               </p>
             </div>
           </SectionCard>
@@ -422,14 +404,14 @@ export default function SellerOrderDetailsPage() {
           {/* Shipping Address */}
           <SectionCard title="Shipping Address" icon={MapPin}>
             <h3 className="font-semibold text-gray-900">
-              {order.address.name}
+              {address.full_name}
             </h3>
 
             <div className="mt-3 space-y-1 text-sm leading-6 text-gray-500">
-              <p>{order.address.line1}</p>
-              <p>{order.address.line2}</p>
-              <p>{order.address.city}, {order.address.state}</p>
-              <p>PIN: {order.address.pincode}</p>
+              <p>{address.address_line_1}</p>
+              <p>{address.address_line_2}</p>
+              <p>{address.city}, {address.state}</p>
+              <p>PIN: {address.postal_code}</p>
             </div>
           </SectionCard>
 
@@ -440,26 +422,26 @@ export default function SellerOrderDetailsPage() {
                 <span className="text-gray-500">Payment Status</span>
                 <span
                   className={`font-semibold ${
-                    order.payment === "Paid"
+                    order.payment_status === "PAID"
                       ? "text-green-600"
                       : "text-amber-600"
                   }`}
                 >
-                  {order.payment}
+                  {titleCase(order.payment_status)}
                 </span>
               </div>
 
               <div className="flex justify-between gap-3 text-sm">
                 <span className="text-gray-500">Payment Method</span>
                 <span className="font-medium text-gray-800">
-                  {order.paymentMethod}
+                  {titleCase(order.payment_method)}
                 </span>
               </div>
 
               <div className="flex justify-between gap-3 border-t border-gray-100 pt-4 text-sm">
-                <span className="text-gray-500">Total Paid</span>
+                <span className="text-gray-500">Order Total</span>
                 <span className="font-bold text-gray-900">
-                  ₹{order.total.toLocaleString("en-IN")}
+                  {money(order.grand_total)}
                 </span>
               </div>
             </div>

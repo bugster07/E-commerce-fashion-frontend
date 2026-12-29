@@ -1,7 +1,7 @@
-
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { apiRequest } from "../../../lib/api";
 import {
   Search,
   TicketPercent,
@@ -48,34 +48,92 @@ function MetricCard({ title, value, icon: Icon, color, subtitle }) {
 }
 
 export default function CouponsPage() {
-  const [coupons] = useState([]);
+  const API = "admin/promotions/marketplace/coupons/";
+  const [rows, setRows] = useState([]);
+  const [totals, setTotals] = useState({});
   const [activeTab, setActiveTab] = useState("All");
   const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ page: String(page), page_size: "20" });
+    if (query) params.set("search", query);
+    if (activeTab !== "All") params.set("effective_status", activeTab.toUpperCase());
+    setLoading(true);
+    apiRequest(`${API}?${params}`)
+      .then((data) => active && setRows(data.results))
+      .catch((err) => {
+        if (!active) return;
+        setRows([]);
+        setMessage(err.message);
+      })
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [page, query, activeTab, reloadKey]);
+
+  useEffect(() => {
+    const getCount = (filter) =>
+      apiRequest(`${API}?page_size=1${filter}`).then((d) => d.count);
+    Promise.all(
+      ["", "&effective_status=ACTIVE", "&effective_status=INACTIVE", "&effective_status=EXPIRED"].map(getCount)
+    )
+      .then(([All, Active, Inactive, Expired]) =>
+        setTotals({ All, Active, Inactive, Expired })
+      )
+      .catch(() => setTotals({}));
+  }, [reloadKey]);
+
+  const coupons = rows.map((c) => ({
+    ...c,
+    type: c.discount_type === "PERCENTAGE" ? "Percentage" : "Fixed",
+    discount: Number(c.discount_value),
+    minimum: c.min_purchase_amount,
+    usage: "—",
+    limit: c.global_usage_limit ?? "∞",
+    expiry: c.ends_at
+      ? new Date(c.ends_at).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" })
+      : "No expiry",
+    status: c.effective_status,
+  }));
   const counts = {
-    all: coupons.length,
-    active: coupons.filter((c) => c.status === "Active").length,
-    expired: coupons.filter((c) => c.status === "Expired").length,
-    usage: coupons.reduce((sum, c) => sum + (c.usage || 0), 0),
+    all: totals.All ?? "—",
+    active: totals.Active ?? "—",
+    expired: totals.Expired ?? "—",
+    usage: "—",
   };
+  const totalPages = Math.max(1, Math.ceil((totals[activeTab] || 0) / 20));
 
-  const filteredCoupons = useMemo(() => {
-    return coupons.filter((coupon) => {
-      const matchesTab =
-        activeTab === "All" || coupon.status === activeTab;
-
-      const term = search.toLowerCase();
-
-      const matchesSearch =
-        (coupon.code || "").toLowerCase().includes(term) ||
-        (coupon.description || "").toLowerCase().includes(term);
-
-      return matchesTab && matchesSearch;
-    });
-  }, [coupons, activeTab, search]);
+  const toggleCoupon = async (coupon) => {
+    const action = coupon.is_active ? "deactivate" : "activate";
+    setBusy(true);
+    try {
+      await apiRequest(`${API}${coupon.id}/${action}/`, { method: "POST" });
+      setMessage(`Coupon ${coupon.code} ${action}d.`);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const stats = [
     {
@@ -114,7 +172,7 @@ export default function CouponsPage() {
     setShowModal(true);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const discount = Number(form.discount);
@@ -137,9 +195,32 @@ export default function CouponsPage() {
       return;
     }
 
-    setMessage(
-      "Coupon form validated. Saving is pending the backend Coupon API."
-    );
+    setBusy(true);
+    try {
+      await apiRequest(API, {
+        method: "POST",
+        body: {
+          code: form.code.trim(),
+          name: form.code.trim(),
+          description: form.description.trim(),
+          discount_type: form.type === "Percentage" ? "PERCENTAGE" : "FIXED_AMOUNT",
+          discount_value: discount.toFixed(2),
+          currency: "INR",
+          min_purchase_amount: minimum.toFixed(2),
+          global_usage_limit: usageLimit,
+          starts_at: new Date().toISOString(),
+          ends_at: `${form.expiry}T23:59:59+05:30`,
+        },
+      });
+      setShowModal(false);
+      setMessage("Coupon created.");
+      setPage(1);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const copyCode = async (code) => {
@@ -225,20 +306,12 @@ export default function CouponsPage() {
         </div>
       </div>
 
-      {/* API Notice */}
-      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-        <AlertCircle size={20} className="mt-0.5 shrink-0 text-amber-600" />
-        <div>
-          <p className="text-sm font-semibold text-amber-900">
-            Coupon API integration pending
-          </p>
-          <p className="mt-1 text-sm text-amber-800">
-            No coupon records are being displayed until the backend API is
-            available. Create, update, delete and redemption actions are
-            not connected yet.
-          </p>
+      {message && !showModal && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <AlertCircle size={20} className="mt-0.5 shrink-0 text-amber-600" />
+          <p className="text-sm text-amber-800">{message}</p>
         </div>
-      </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -275,7 +348,10 @@ export default function CouponsPage() {
             {["All", "Active", "Inactive", "Expired"].map((tab) => (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => {
+                  setActiveTab(tab);
+                  setPage(1);
+                }}
                 className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium transition ${
                   activeTab === tab
                     ? "border-red-600 text-red-600"
@@ -284,9 +360,7 @@ export default function CouponsPage() {
               >
                 {tab}
                 <span className="ml-2 text-xs text-gray-400">
-                  {tab === "All"
-                    ? counts.all
-                    : coupons.filter((c) => c.status === tab).length}
+                  {totals[tab] ?? "—"}
                 </span>
               </button>
             ))}
@@ -309,7 +383,7 @@ export default function CouponsPage() {
             </thead>
 
             <tbody className="divide-y divide-gray-100">
-              {filteredCoupons.map((coupon) => (
+              {!loading && coupons.map((coupon) => (
                 <tr key={coupon.id} className="transition hover:bg-gray-50">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2">
@@ -357,12 +431,18 @@ export default function CouponsPage() {
                   </td>
 
                   <td className="px-6 py-4 text-sm text-gray-400">
-                    API pending
+                    <button
+                      onClick={() => toggleCoupon(coupon)}
+                      disabled={busy || !coupon.allowed_actions.includes(coupon.is_active ? "deactivate" : "activate")}
+                      className="font-semibold text-red-600 disabled:opacity-40"
+                    >
+                      {coupon.is_active ? "Deactivate" : "Activate"}
+                    </button>
                   </td>
                 </tr>
               ))}
 
-              {filteredCoupons.length === 0 && (
+              {(loading || coupons.length === 0) && (
                 <tr>
                   <td colSpan="7" className="py-14 text-center">
                     <TicketPercent
@@ -370,10 +450,10 @@ export default function CouponsPage() {
                       className="mx-auto mb-3 text-gray-300"
                     />
                     <p className="font-semibold text-gray-700">
-                      No coupon records available
+                      {loading ? "Loading coupons..." : "No coupon records available"}
                     </p>
                     <p className="mt-1 text-sm text-gray-400">
-                      Coupon records will appear here after API integration.
+                      Try another tab or search.
                     </p>
                   </td>
                 </tr>
@@ -384,9 +464,13 @@ export default function CouponsPage() {
 
         <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4">
           <p className="text-xs text-gray-400">
-            Showing {filteredCoupons.length} of {coupons.length} coupons
+            Showing {coupons.length} of {totals[activeTab] ?? "—"} coupons
           </p>
-          <p className="text-xs text-amber-600">Waiting for API</p>
+          <div className="flex items-center gap-2 text-xs text-gray-500">
+            <button type="button" disabled={loading || page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-lg border border-gray-200 px-3 py-1.5 font-semibold disabled:opacity-50">Previous</button>
+            <span>{page} / {totalPages}</span>
+            <button type="button" disabled={loading || page >= totalPages} onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-gray-200 px-3 py-1.5 font-semibold disabled:opacity-50">Next</button>
+          </div>
         </div>
       </div>
 
@@ -537,11 +621,6 @@ export default function CouponsPage() {
                 </p>
               )}
 
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                This form is frontend-ready. Coupon creation will be enabled
-                after the backend API is provided.
-              </div>
-
               <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
                 <button
                   type="button"
@@ -553,9 +632,10 @@ export default function CouponsPage() {
 
                 <button
                   type="submit"
+                  disabled={busy}
                   className="rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
                 >
-                  Validate Form
+                  {busy ? "Saving..." : "Create Coupon"}
                 </button>
               </div>
             </form>

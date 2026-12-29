@@ -22,70 +22,76 @@ import RecentOrders from "../../components/seller/RecentOrders";
 import SalesOverview from "../../components/seller/SalesOverview";
 import TopProducts from "../../components/seller/TopProducts";
 
-function getResults(data) {
-  if (Array.isArray(data)) return data;
+function unwrap(response) {
+  return response?.data?.data ?? response?.data ?? response;
+}
 
+function getResults(response) {
+  const data = unwrap(response);
+
+  if (Array.isArray(data)) return data;
   if (Array.isArray(data?.results)) return data.results;
-  if (Array.isArray(data?.data?.results)) return data.data.results;
   if (Array.isArray(data?.data)) return data.data;
 
   return [];
 }
 
-function getProductId(item) {
-  if (item?.product && typeof item.product === "object") {
-    return String(item.product.id || "");
-  }
-
-  return String(item?.product || item?.product_id || "");
-}
-
-function getProductImage(product) {
-  const primaryImage = product.primary_image;
-
-  if (typeof primaryImage === "string") return primaryImage;
-  if (primaryImage?.image) return primaryImage.image;
-
-  const images = Array.isArray(product.images) ? product.images : [];
-
-  const primary = images.find((image) => image?.is_primary);
-  const selected = primary || images[0];
-
-  if (typeof selected === "string") return selected;
-  return selected?.image || selected?.url || null;
-}
-
-function getProductCategory(product) {
-  if (product.category_detail?.name) {
-    return product.category_detail.name;
-  }
-
-  if (product.category_name) return product.category_name;
-
-  if (typeof product.category === "object") {
-    return product.category?.name || "Uncategorized";
-  }
-
-  return "Uncategorized";
+function getOfferId(item) {
+  return String(item?.offer_id || "");
 }
 
 function getInventoryStock(inventory) {
   return inventory.reduce((total, item) => {
-    const quantity = Number(
-      item.available_quantity ?? item.quantity ?? 0
-    );
+    const quantity = Number(item.available_quantity ?? 0);
 
     return total + (Number.isFinite(quantity) ? quantity : 0);
   }, 0);
 }
 
+function getOfferStatus(offer) {
+  return String(offer?.status || "").toLowerCase();
+}
+
+function isActiveOffer(offer) {
+  return (
+    getOfferStatus(offer) === "approved" &&
+    offer?.seller_disabled !== true &&
+    offer?.admin_suspended !== true
+  );
+}
+
+function isPendingOffer(offer) {
+  return [
+    "submitted",
+    "pending",
+    "pending_review",
+    "under_review",
+  ].includes(getOfferStatus(offer));
+}
+
+function getProductCategory(product) {
+  return (
+    product?.category_detail?.name ||
+    product?.category_name ||
+    (typeof product?.category === "object"
+      ? product.category?.name
+      : null) ||
+    "Uncategorized"
+  );
+}
+
 export default function SellerDashboard() {
-  const [products, setProducts] = useState([]);
+  const [offers, setOffers] = useState([]);
   const [inventory, setInventory] = useState([]);
+  const [dashboardProducts, setDashboardProducts] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [inventoryError, setInventoryError] = useState("");
+
+  // -----------------------------------------
+  // FETCH SELLER OFFERS AND INVENTORY
+  // -----------------------------------------
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -93,19 +99,27 @@ export default function SellerDashboard() {
     setInventoryError("");
 
     try {
-      // Fetch seller catalogue.
-      const productResponse = await apiRequest(
-        "catalog/products/?page_size=100",
-        { authenticated: true }
+      // Fetch seller-specific offers.
+      const offerResponse = await apiRequest(
+        "vendor/offers/",
+        {
+          method: "GET",
+          authenticated: true,
+        }
       );
 
-      setProducts(getResults(productResponse));
+      const offerList = getResults(offerResponse);
 
-      // Inventory is a separate API and may require additional permissions.
+      setOffers(offerList);
+
+      // Inventory is a separate API.
       try {
         const inventoryResponse = await apiRequest(
-          "inventory/?page_size=100",
-          { authenticated: true }
+          "vendor/inventory/",
+          {
+            method: "GET",
+            authenticated: true,
+          }
         );
 
         setInventory(getResults(inventoryResponse));
@@ -117,19 +131,61 @@ export default function SellerDashboard() {
             ? "Your account does not have inventory access yet."
             : inventoryErr.status === 401
               ? "Your session may have expired. Please log in again."
-              : inventoryErr.message || "Inventory could not be loaded."
+              : inventoryErr.message ||
+                "Inventory could not be loaded."
         );
       }
+
+      // Fetch master product information for the latest offers.
+      // The offer API does not itself provide product names or images.
+      const latestOffers = offerList.slice(0, 5);
+
+      const productResults = await Promise.allSettled(
+        latestOffers.map(async (offer) => {
+          const response = await apiRequest(
+            `vendor/offers/masters/${offer.product_id}/`,
+            {
+              method: "GET",
+              authenticated: true,
+            }
+          );
+
+          const product = unwrap(response);
+
+          return {
+            ...product,
+            id: offer.offer_id,
+            offer_id: offer.offer_id,
+            product_id: offer.product_id,
+            variant_id: offer.variant_id,
+            seller_sku: offer.seller_sku,
+            status: offer.status,
+            seller_disabled: offer.seller_disabled,
+            admin_suspended: offer.admin_suspended,
+          };
+        })
+      );
+
+      const resolvedProducts = productResults
+        .filter((result) => result.status === "fulfilled")
+        .map((result) => result.value);
+
+      setDashboardProducts(resolvedProducts);
+
     } catch (err) {
-      setProducts([]);
+      console.error("Seller dashboard error:", err);
+
+      setOffers([]);
       setInventory([]);
+      setDashboardProducts([]);
 
       setError(
         err.status === 401
           ? "Your session has expired. Please log in again."
           : err.status === 403
-            ? "You do not have permission to access the product catalogue."
-            : err.message || "Unable to load dashboard data."
+            ? "You do not have permission to access seller offers."
+            : err.message ||
+              "Unable to load dashboard data."
       );
     } finally {
       setLoading(false);
@@ -140,40 +196,54 @@ export default function SellerDashboard() {
     loadDashboard();
   }, [loadDashboard]);
 
-  // Product statistics.
-  const totalProducts = products.length;
+  // -----------------------------------------
+  // OFFER STATISTICS
+  // -----------------------------------------
 
-  const activeProducts = products.filter(
-    (product) => product.is_active === true
+  const totalProducts = offers.length;
+
+  const activeProducts = offers.filter(
+    isActiveOffer
   ).length;
 
-  const pendingProducts = products.filter(
-    (product) =>
-      String(product.status || "").toLowerCase() ===
-      "pending approval"
+  const pendingProducts = offers.filter(
+    isPendingOffer
   ).length;
 
-  // Match inventory records with their products.
-  const inventoryByProduct = useMemo(() => {
+  const disabledProducts = offers.filter(
+    (offer) =>
+      offer.seller_disabled === true ||
+      offer.admin_suspended === true
+  ).length;
+
+  // -----------------------------------------
+  // INVENTORY MATCHING BY OFFER ID
+  // -----------------------------------------
+
+  const inventoryByOffer = useMemo(() => {
     const map = new Map();
 
     inventory.forEach((item) => {
-      const productId = getProductId(item);
+      const offerId = String(item.offer_id || "");
 
-      if (!productId) return;
+      if (!offerId) return;
 
-      const existing = map.get(productId) || {
+      const existing = map.get(offerId) || {
         stock: 0,
         lowStock: false,
       };
 
       const quantity = Number(
-        item.available_quantity ?? item.quantity ?? 0
+        item.available_quantity ?? 0
       );
 
-      const threshold = Number(item.low_stock_threshold ?? 0);
+      const threshold = Number(
+        item.low_stock_threshold ?? 0
+      );
 
-      existing.stock += Number.isFinite(quantity) ? quantity : 0;
+      existing.stock += Number.isFinite(quantity)
+        ? quantity
+        : 0;
 
       if (
         item.is_active !== false &&
@@ -182,7 +252,7 @@ export default function SellerDashboard() {
         existing.lowStock = true;
       }
 
-      map.set(productId, existing);
+      map.set(offerId, existing);
     });
 
     return map;
@@ -191,10 +261,7 @@ export default function SellerDashboard() {
   const totalStock = getInventoryStock(inventory);
 
   const lowStockItems = inventory.filter((item) => {
-    const quantity = Number(
-      item.available_quantity ?? item.quantity ?? 0
-    );
-
+    const quantity = Number(item.available_quantity ?? 0);
     const threshold = Number(item.low_stock_threshold ?? 0);
 
     return (
@@ -203,30 +270,37 @@ export default function SellerDashboard() {
     );
   }).length;
 
-  // Prepare products for the dashboard component.
-  // This is a catalogue list, not a verified sales ranking.
-  const dashboardProducts = useMemo(() => {
-    return [...products]
-      .sort((a, b) => {
-        return (
-          new Date(b.created_at || 0).getTime() -
-          new Date(a.created_at || 0).getTime()
-        );
-      })
-      .slice(0, 5)
-      .map((product) => {
-        const inventoryInfo = inventoryByProduct.get(
-          String(product.id)
-        );
+  // -----------------------------------------
+  // PREPARE PRODUCTS FOR TOP PRODUCTS COMPONENT
+  // -----------------------------------------
 
-        return {
-          ...product,
-          primary_image: getProductImage(product),
-          category_name: getProductCategory(product),
-          stock: inventoryInfo ? inventoryInfo.stock : null,
-        };
-      });
-  }, [products, inventoryByProduct]);
+  const productsForDisplay = useMemo(() => {
+    return dashboardProducts.map((product) => {
+      const inventoryInfo = inventoryByOffer.get(
+        getOfferId(product)
+      );
+
+      return {
+        ...product,
+
+        // Master product API may not expose image fields.
+        primary_image: null,
+
+        category_name: getProductCategory(product),
+
+        stock: inventoryInfo
+          ? inventoryInfo.stock
+          : null,
+
+        // No sales ranking is available from current APIs.
+        sales: null,
+      };
+    });
+  }, [dashboardProducts, inventoryByOffer]);
+
+  // -----------------------------------------
+  // DASHBOARD STATS
+  // -----------------------------------------
 
   const stats = [
     {
@@ -250,7 +324,7 @@ export default function SellerDashboard() {
       title: "Total Products",
       value: totalProducts,
       unavailable: false,
-      description: `${activeProducts} active products`,
+      description: `${activeProducts} approved and active offers`,
       icon: Package,
       iconColor: "bg-purple-50 text-purple-600",
     },
@@ -264,11 +338,17 @@ export default function SellerDashboard() {
     },
   ];
 
+  // -----------------------------------------
+  // UI
+  // -----------------------------------------
+
   return (
     <div className="space-y-7">
 
-      {/* Dashboard Header */}
+      {/* DASHBOARD HEADER */}
+
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+
         <div>
           <p className="text-xs font-medium text-gray-400">
             Overview / Dashboard
@@ -279,7 +359,7 @@ export default function SellerDashboard() {
           </h1>
 
           <p className="mt-1 text-sm text-gray-500">
-            Welcome back! Here&apos;s what&apos;s happening with your store.
+            Welcome back! Here's what's happening with your store.
           </p>
         </div>
 
@@ -293,14 +373,21 @@ export default function SellerDashboard() {
             size={15}
             className={loading ? "animate-spin" : ""}
           />
+
           Refresh Dashboard
         </button>
+
       </div>
 
-      {/* Product API Error */}
+      {/* OFFER API ERROR */}
+
       {error && (
         <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          <AlertCircle size={18} className="mt-0.5 shrink-0" />
+
+          <AlertCircle
+            size={18}
+            className="mt-0.5 shrink-0"
+          />
 
           <div>
             <p className="font-semibold">
@@ -309,13 +396,19 @@ export default function SellerDashboard() {
 
             <p className="mt-1">{error}</p>
           </div>
+
         </div>
       )}
 
-      {/* Inventory Permission Notice */}
+      {/* INVENTORY ERROR */}
+
       {inventoryError && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          <AlertCircle size={18} className="mt-0.5 shrink-0" />
+
+          <AlertCircle
+            size={18}
+            className="mt-0.5 shrink-0"
+          />
 
           <div>
             <p className="font-semibold">
@@ -324,11 +417,14 @@ export default function SellerDashboard() {
 
             <p className="mt-1">{inventoryError}</p>
           </div>
+
         </div>
       )}
 
-      {/* Summary Cards */}
+      {/* SUMMARY CARDS */}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
         {stats.map((stat) => (
           <StatsCard
             key={stat.title}
@@ -336,13 +432,17 @@ export default function SellerDashboard() {
             loading={loading}
           />
         ))}
+
       </div>
 
-      {/* Inventory Overview */}
+      {/* INVENTORY OVERVIEW */}
+
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
 
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm xl:col-span-2">
+
           <div className="flex items-center justify-between gap-3">
+
             <div>
               <h3 className="text-base font-bold text-gray-900">
                 Inventory Overview
@@ -358,12 +458,18 @@ export default function SellerDashboard() {
               className="text-xs font-bold text-red-600 hover:text-red-700"
             >
               Manage Inventory{" "}
-              <ArrowUpRight size={14} className="inline" />
+              <ArrowUpRight
+                size={14}
+                className="inline"
+              />
             </Link>
+
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+
             <div className="rounded-xl bg-gray-50 p-5">
+
               <p className="text-xs text-gray-500">
                 Total Available Stock
               </p>
@@ -375,9 +481,11 @@ export default function SellerDashboard() {
                     ? "—"
                     : totalStock.toLocaleString("en-IN")}
               </h2>
+
             </div>
 
             <div className="rounded-xl bg-red-50 p-5">
+
               <p className="text-xs text-red-600">
                 Low Stock Items
               </p>
@@ -389,23 +497,29 @@ export default function SellerDashboard() {
                     ? "—"
                     : lowStockItems}
               </h2>
+
             </div>
+
           </div>
+
         </div>
 
-        {/* Product Summary */}
+        {/* PRODUCT SUMMARY */}
+
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+
           <h3 className="text-base font-bold text-gray-900">
             Product Summary
           </h3>
 
           <p className="mt-1 text-xs text-gray-400">
-            Your current catalog
+            Your current seller offers
           </p>
 
           <div className="mt-7 space-y-6">
 
             <div className="flex items-center justify-between">
+
               <div className="flex items-center gap-3">
                 <div className="rounded-xl bg-green-50 p-3 text-green-600">
                   <CheckCircle2 size={19} />
@@ -419,9 +533,11 @@ export default function SellerDashboard() {
               <span className="text-lg font-extrabold text-gray-900">
                 {loading ? "..." : activeProducts}
               </span>
+
             </div>
 
             <div className="flex items-center justify-between">
+
               <div className="flex items-center gap-3">
                 <div className="rounded-xl bg-orange-50 p-3 text-orange-500">
                   <Clock size={19} />
@@ -435,54 +551,82 @@ export default function SellerDashboard() {
               <span className="text-lg font-extrabold text-gray-900">
                 {loading ? "..." : pendingProducts}
               </span>
+
             </div>
 
             <div className="flex items-center justify-between">
+
               <div className="flex items-center gap-3">
                 <div className="rounded-xl bg-blue-50 p-3 text-blue-500">
                   <Package size={19} />
                 </div>
 
                 <span className="text-xs font-bold text-gray-800">
-                  Total Products
+                  Total Offers
                 </span>
               </div>
 
               <span className="text-lg font-extrabold text-gray-900">
                 {loading ? "..." : totalProducts}
               </span>
+
+            </div>
+
+            <div className="flex items-center justify-between">
+
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-red-50 p-3 text-red-500">
+                  <AlertCircle size={19} />
+                </div>
+
+                <span className="text-xs font-bold text-gray-800">
+                  Disabled / Suspended
+                </span>
+              </div>
+
+              <span className="text-lg font-extrabold text-gray-900">
+                {loading ? "..." : disabledProducts}
+              </span>
+
             </div>
 
           </div>
+
         </div>
+
       </div>
 
-      {/* Sales Overview */}
+      {/* SALES OVERVIEW */}
+
       <SalesOverview
         salesData={{}}
         loading={false}
       />
 
-      {/* Recent Orders */}
+      {/* RECENT ORDERS */}
+
       <RecentOrders
         orders={[]}
         loading={false}
       />
 
-      {/* Products */}
+      {/* SELLER PRODUCTS */}
+
       <TopProducts
-        products={dashboardProducts}
+        products={productsForDisplay}
         title="Your Products"
-        subtitle="Recently added products from your catalogue"
+        subtitle="Recently added seller offers"
         loading={loading}
         error={error}
         onRetry={loadDashboard}
       />
 
-      {/* Footer Note */}
+      {/* FOOTER */}
+
       <p className="text-center text-[10px] text-gray-400">
         Dashboard metrics are displayed only when supported by connected APIs.
       </p>
+
     </div>
   );
 }

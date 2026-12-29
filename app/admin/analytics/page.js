@@ -172,7 +172,11 @@ export default function AnalyticsPage() {
         )
     );
 
-    const totalOrderValue = validOrders.reduce(
+    // Never add monetary values across currencies. This headline is INR-only.
+    const inrOrders = validOrders.filter(
+      (order) => String(order.currency || "").toUpperCase() === "INR"
+    );
+    const totalOrderValue = inrOrders.reduce(
       (sum, order) => sum + Number(order.grand_total || 0),
       0
     );
@@ -200,6 +204,7 @@ export default function AnalyticsPage() {
       const monthValue = monthOrders
         .filter(
           (order) =>
+            String(order.currency || "").toUpperCase() === "INR" &&
             !["CANCELLED", "EXPIRED"].includes(
               String(order.status || "").toUpperCase()
             )
@@ -238,7 +243,7 @@ export default function AnalyticsPage() {
     {
       title: "Total Order Value",
       value: money(analytics.totalOrderValue),
-      subtitle: "Excluding cancelled and expired orders",
+      subtitle: "INR orders only; excludes cancelled and expired orders",
       icon: IndianRupee,
     },
     {
@@ -275,7 +280,7 @@ export default function AnalyticsPage() {
           </h1>
 
           <p className="mt-2 text-sm text-gray-500">
-            Track platform orders and business performance.
+            Order activity snapshot from the available admin order and catalog APIs. This is not a consolidated platform analytics feed.
           </p>
         </div>
 

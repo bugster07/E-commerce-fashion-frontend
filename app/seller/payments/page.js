@@ -1,50 +1,47 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { apiRequest } from "@/lib/api";
 import {
   IndianRupee,
   Wallet,
   TrendingUp,
   Clock,
   Search,
-  ArrowDownToLine,
-  ArrowUpRight,
+  Download,
   CreditCard,
   Building2,
-  CalendarDays,
-  Download,
+  AlertTriangle,
   X,
-  CheckCircle,
-  Receipt,
+  RefreshCw,
+  FileText,
 } from "lucide-react";
 
-const initialTransactions = [
-  { id: "TXN-1024", order: "STY-1024", customer: "Aarav Sharma", date: "26 Dec 2026", amount: 2499, method: "UPI", status: "Completed" },
-  { id: "TXN-1023", order: "STY-1023", customer: "Priya Verma", date: "25 Dec 2026", amount: 4599, method: "Credit Card", status: "Completed" },
-  { id: "TXN-1022", order: "STY-1022", customer: "Rahul Gupta", date: "25 Dec 2026", amount: 1299, method: "UPI", status: "Pending" },
-  { id: "TXN-1021", order: "STY-1021", customer: "Ananya Singh", date: "24 Dec 2026", amount: 3299, method: "Debit Card", status: "Completed" },
-  { id: "TXN-1020", order: "STY-1020", customer: "Rohan Mehta", date: "24 Dec 2026", amount: 1899, method: "Net Banking", status: "Failed" },
-  { id: "TXN-1019", order: "STY-1019", customer: "Sneha Patel", date: "23 Dec 2026", amount: 5999, method: "UPI", status: "Completed" },
-];
-
-const initialPayouts = [
-  { id: "PAY-501", date: "22 Dec 2026", amount: 18500, method: "Bank Transfer", status: "Completed" },
-  { id: "PAY-500", date: "18 Dec 2026", amount: 12000, method: "Bank Transfer", status: "Completed" },
-  { id: "PAY-499", date: "15 Dec 2026", amount: 8500, method: "Bank Transfer", status: "Processing" },
-];
-
-const transactionStyles = {
-  Completed: "bg-green-50 text-green-700",
-  Pending: "bg-amber-50 text-amber-700",
-  Failed: "bg-red-50 text-red-600",
+const paymentStyles = {
+  PAID: "bg-green-50 text-green-700",
+  UNPAID: "bg-gray-100 text-gray-600",
+  PENDING: "bg-amber-50 text-amber-700",
+  FAILED: "bg-red-50 text-red-600",
+  PARTIALLY_REFUNDED: "bg-orange-50 text-orange-700",
+  REFUNDED: "bg-gray-100 text-gray-600",
 };
 
-const payoutStyles = {
-  Completed: "bg-green-50 text-green-700",
-  Processing: "bg-blue-50 text-blue-700",
-  Pending: "bg-amber-50 text-amber-700",
-};
+const formatMoney = (amount, currency = "INR") =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 2,
+  }).format(Number(amount || 0));
+
+const formatDate = (date) =>
+  date
+    ? new Date(date).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "—";
 
 function StatCard({ title, value, icon: Icon, color, description }) {
   return (
@@ -55,199 +52,470 @@ function StatCard({ title, value, icon: Icon, color, description }) {
           <Icon size={19} />
         </div>
       </div>
-      <h3 className="mt-4 text-2xl font-bold text-gray-900">{value}</h3>
+
+      <h3 className="mt-4 text-2xl font-bold text-gray-900">
+        {value}
+      </h3>
+
       <p className="mt-1 text-xs text-gray-400">{description}</p>
     </div>
   );
 }
 
 export default function SellerPaymentsPage() {
-  const [transactions] = useState(initialTransactions);
-  const [payouts, setPayouts] = useState(initialPayouts);
+  const [orders, setOrders] = useState([]);
+  const [count, setCount] = useState(0);
+
+  const [sales, setSales] = useState([]);
+  const [bankAccount, setBankAccount] = useState(null);
+
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [activeTab, setActiveTab] = useState("Transactions");
-  const [showPayoutModal, setShowPayoutModal] = useState(false);
-  const [payoutAmount, setPayoutAmount] = useState("");
-  const [message, setMessage] = useState("");
 
-  const availableBalance = 42500;
-  const pendingBalance = 8500;
-  const totalEarnings = 245800;
+  const [loading, setLoading] = useState(true);
+  const [salesLoading, setSalesLoading] = useState(true);
+  const [bankLoading, setBankLoading] = useState(true);
 
-  const filteredTransactions = useMemo(() => {
-    return transactions.filter((transaction) => {
-      const matchesSearch =
-        transaction.id.toLowerCase().includes(search.toLowerCase()) ||
-        transaction.order.toLowerCase().includes(search.toLowerCase()) ||
-        transaction.customer.toLowerCase().includes(search.toLowerCase());
+  const [error, setError] = useState("");
+  const [salesError, setSalesError] = useState("");
+  const [bankError, setBankError] = useState("");
 
-      const matchesStatus =
-        filter === "All" || transaction.status === filter;
+  const [page, setPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
 
-      return matchesSearch && matchesStatus;
-    });
-  }, [transactions, search, filter]);
+  const PAGE_SIZE = 20;
 
-  const handlePayout = (e) => {
-    e.preventDefault();
+  // Fetch actual seller order payment records.
+  useEffect(() => {
+    let active = true;
 
-    const amount = Number(payoutAmount);
+    async function fetchOrders() {
+      setLoading(true);
+      setError("");
 
-    if (!amount || amount <= 0) {
-      setMessage("Please enter a valid payout amount.");
-      return;
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          page_size: String(PAGE_SIZE),
+          ordering: "-created_at",
+        });
+
+        if (search.trim()) {
+          params.set("search", search.trim());
+        }
+
+        if (filter !== "All") {
+          params.set("payment_status", filter);
+        }
+
+        const response = await apiRequest(
+          `vendor/orders/?${params.toString()}`
+        );
+
+        if (!active) return;
+
+        setOrders(
+          Array.isArray(response?.results)
+            ? response.results
+            : []
+        );
+
+        setCount(Number(response?.count || 0));
+      } catch (err) {
+        if (!active) return;
+
+        setOrders([]);
+        setCount(0);
+        setError(err.message || "Unable to load payment records.");
+      } finally {
+        if (active) setLoading(false);
+      }
     }
 
-    if (amount > availableBalance) {
-      setMessage("Insufficient available balance.");
-      return;
+    fetchOrders();
+
+    return () => {
+      active = false;
+    };
+  }, [page, search, filter, reloadKey]);
+
+  // Fetch actual seller sales summary.
+  useEffect(() => {
+    let active = true;
+
+    async function fetchSales() {
+      setSalesLoading(true);
+      setSalesError("");
+
+      try {
+        const response = await apiRequest(
+          "vendor/analytics/summary/?period=last_30_days"
+        );
+
+        if (!active) return;
+
+        setSales(
+          Array.isArray(response?.current?.sales)
+            ? response.current.sales
+            : []
+        );
+      } catch (err) {
+        if (!active) return;
+
+        setSales([]);
+        setSalesError(
+          err.message || "Unable to load sales summary."
+        );
+      } finally {
+        if (active) setSalesLoading(false);
+      }
     }
 
-    setPayouts((prev) => [
-      {
-        id: `PAY-${Date.now().toString().slice(-5)}`,
-        date: new Date().toLocaleDateString("en-IN", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }),
-        amount,
-        method: "Bank Transfer",
-        status: "Pending",
-      },
-      ...prev,
-    ]);
+    fetchSales();
 
-    setMessage("Demo payout request created successfully.");
-    setPayoutAmount("");
-    setShowPayoutModal(false);
-  };
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
-  const downloadTransactions = () => {
-    const headers = ["Transaction ID", "Order ID", "Customer", "Date", "Amount", "Method", "Status"];
-    const rows = transactions.map((t) => [
-      t.id, t.order, t.customer, t.date, t.amount, t.method, t.status,
+  // Fetch verified/masked seller bank account.
+  useEffect(() => {
+    let active = true;
+
+    async function fetchBankAccount() {
+      setBankLoading(true);
+      setBankError("");
+
+      try {
+        const response = await apiRequest(
+          "vendors/kyc/bank-account/"
+        );
+
+        if (!active) return;
+        setBankAccount(response);
+      } catch (err) {
+        if (!active) return;
+
+        setBankAccount(null);
+
+        setBankError(
+          err.status === 404
+            ? "No bank account has been registered."
+            : err.status === 403
+              ? "Bank account access requires an active seller OWNER account."
+              : err.message || "Unable to load bank account."
+        );
+      } finally {
+        if (active) setBankLoading(false);
+      }
+    }
+
+    fetchBankAccount();
+
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
+  // Currency-wise summary; never combine currencies.
+  const salesTotals = useMemo(() => {
+    return sales.map((item) => ({
+      currency: item.currency,
+      gross: Number(item.gross_sales || 0),
+      refunded: Number(item.refunded_amount || 0),
+      orders: Number(item.orders || 0),
+    }));
+  }, [sales]);
+
+  const paymentCounts = useMemo(() => ({
+    paid: orders.filter((o) => o.payment_status === "PAID").length,
+    pending: orders.filter(
+      (o) => o.payment_status === "PENDING" ||
+        o.payment_status === "UNPAID"
+    ).length,
+    failed: orders.filter((o) => o.payment_status === "FAILED").length,
+  }), [orders]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(count / PAGE_SIZE)
+  );
+
+  const exportTransactions = () => {
+    if (!orders.length) return;
+
+    const headers = [
+      "Order Number",
+      "Suborder Number",
+      "Customer",
+      "Date",
+      "Payment Method",
+      "Amount",
+      "Currency",
+      "Payment Status",
+    ];
+
+    const rows = orders.map((order) => [
+      order.order_number,
+      order.suborder_number,
+      order.customer_display_name,
+      formatDate(order.created_at),
+      order.payment_method,
+      order.grand_total,
+      order.currency,
+      order.payment_status,
     ]);
 
     const csv = [headers, ...rows]
-      .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(","))
+      .map((row) =>
+        row
+          .map(
+            (value) =>
+              `"${String(value ?? "").replace(/"/g, '""')}"`
+          )
+          .join(",")
+      )
       .join("\n");
 
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob([csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
+
     link.href = url;
-    link.download = "seller-transactions.csv";
+    link.download = "seller-order-payment-records.csv";
     link.click();
+
     URL.revokeObjectURL(url);
   };
 
+  const masked = bankAccount?.masked || {};
+
   return (
     <div className="space-y-7">
+
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            Payments
+          </h1>
+
           <p className="mt-1 text-sm text-gray-500">
-            Track your earnings, transactions and payouts.
+            Track your sales, order payments and payout account.
           </p>
         </div>
 
         <button
-          onClick={() => {
-            setMessage("");
-            setShowPayoutModal(true);
-          }}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-600"
+          onClick={() => setReloadKey((k) => k + 1)}
+          className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
         >
-          <ArrowDownToLine size={17} />
-          Request Payout
+          <RefreshCw size={16} />
+          Refresh
         </button>
       </div>
 
-      {/* Demo Notice */}
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Demo payment data: Earnings, transactions and payout requests are illustrative. Actual payment gateway and bank integration are not connected.
+      {/* Important notice */}
+      <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <AlertTriangle size={19} className="mt-0.5 shrink-0" />
+
+        <p>
+          Order payment information is fetched from the backend.
+          Seller earnings, financial ledger and payout transfers
+          are not available in the current API contract.
+        </p>
       </div>
 
-      {/* Success / Error Message */}
-      {message && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-          <span>{message}</span>
-          <button onClick={() => setMessage("")}><X size={16} /></button>
-        </div>
-      )}
-
-      {/* Stats */}
+      {/* Sales statistics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
         <StatCard
-          title="Total Earnings"
-          value={`₹${totalEarnings.toLocaleString("en-IN")}`}
+          title="Gross Sales (30 Days)"
+          value={
+            salesLoading
+              ? "Loading..."
+              : salesTotals.length
+                ? `${salesTotals.length} currencies`
+                : "—"
+          }
           icon={IndianRupee}
           color="bg-red-50 text-red-600"
-          description="Illustrative lifetime earnings"
+          description="View currency-wise sales below"
         />
+
         <StatCard
-          title="Available Balance"
-          value={`₹${availableBalance.toLocaleString("en-IN")}`}
-          icon={Wallet}
+          title="Paid Orders"
+          value={loading ? "..." : paymentCounts.paid}
+          icon={TrendingUp}
           color="bg-green-50 text-green-600"
-          description="Illustrative withdrawable balance"
+          description="On currently loaded page"
         />
+
         <StatCard
-          title="Pending Payouts"
-          value={`₹${pendingBalance.toLocaleString("en-IN")}`}
+          title="Pending Payments"
+          value={loading ? "..." : paymentCounts.pending}
           icon={Clock}
           color="bg-amber-50 text-amber-600"
-          description="Illustrative pending amount"
+          description="On currently loaded page"
         />
+
         <StatCard
-          title="Completed Transactions"
-          value={transactions.filter((t) => t.status === "Completed").length}
-          icon={TrendingUp}
+          title="Seller Balance"
+          value="Unavailable"
+          icon={Wallet}
           color="bg-blue-50 text-blue-600"
-          description="In the displayed sample records"
+          description="Backend ledger API not available"
         />
+
       </div>
 
-      {/* Bank Account */}
+      {/* Sales currency breakdown */}
       <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+        <h2 className="font-semibold text-gray-900">
+          Sales Overview
+        </h2>
+
+        <p className="mt-1 text-sm text-gray-500">
+          Gross sales and refunded amounts for the last 30 days.
+        </p>
+
+        {salesError && (
+          <p className="mt-4 text-sm text-red-600">{salesError}</p>
+        )}
+
+        {salesLoading ? (
+          <p className="py-8 text-center text-sm text-gray-400">
+            Loading sales...
+          </p>
+        ) : salesTotals.length > 0 ? (
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {salesTotals.map((item) => (
+              <div
+                key={item.currency}
+                className="rounded-xl border border-gray-100 bg-gray-50 p-4"
+              >
+                <p className="text-sm font-semibold text-gray-700">
+                  {item.currency}
+                </p>
+
+                <p className="mt-3 text-xs text-gray-500">
+                  Gross Sales
+                </p>
+
+                <p className="mt-1 text-xl font-bold text-gray-900">
+                  {formatMoney(item.gross, item.currency)}
+                </p>
+
+                <div className="mt-4 flex justify-between gap-2 text-xs">
+                  <span className="text-gray-500">
+                    Refunded
+                  </span>
+
+                  <span className="font-semibold text-red-600">
+                    {formatMoney(item.refunded, item.currency)}
+                  </span>
+                </div>
+
+                <div className="mt-2 flex justify-between gap-2 text-xs">
+                  <span className="text-gray-500">
+                    Orders
+                  </span>
+
+                  <span className="font-semibold text-gray-800">
+                    {item.orders}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="py-8 text-center text-sm text-gray-400">
+            No sales data available.
+          </p>
+        )}
+      </div>
+
+      {/* Payout account */}
+      <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-gray-100 p-3 text-gray-600">
               <Building2 size={23} />
             </div>
+
             <div>
-              <h2 className="font-semibold text-gray-900">Payout Account</h2>
-              <p className="mt-1 text-sm text-gray-500">Demo Bank Account</p>
+              <h2 className="font-semibold text-gray-900">
+                Payout Account
+              </h2>
+
+              <p className="mt-1 text-sm text-gray-500">
+                Registered bank beneficiary information
+              </p>
             </div>
           </div>
 
-          <span className="w-fit rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
-            Demo Details
-          </span>
+          {!bankLoading && bankAccount && (
+            <span className="w-fit rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+              {bankAccount.state || "Registered"}
+            </span>
+          )}
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 border-t border-gray-100 pt-5 sm:grid-cols-3">
-          <div>
-            <p className="text-xs text-gray-400">Account Holder</p>
-            <p className="mt-1 text-sm font-semibold text-gray-800">Styla Store</p>
+        {bankLoading ? (
+          <p className="mt-5 text-sm text-gray-400">
+            Loading bank account...
+          </p>
+        ) : bankAccount ? (
+          <div className="mt-5 grid grid-cols-1 gap-4 border-t border-gray-100 pt-5 sm:grid-cols-3">
+
+            <div>
+              <p className="text-xs text-gray-400">
+                Account Holder
+              </p>
+
+              <p className="mt-1 text-sm font-semibold text-gray-800">
+                {masked.holder_masked || "—"}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-xs text-gray-400">
+                Account Number
+              </p>
+
+              <p className="mt-1 text-sm font-semibold text-gray-800">
+                {masked.account_number_masked || "—"}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-xs text-gray-400">
+                IFSC Code
+              </p>
+
+              <p className="mt-1 text-sm font-semibold text-gray-800">
+                {masked.ifsc_masked || "—"}
+              </p>
+            </div>
+
           </div>
-          <div>
-            <p className="text-xs text-gray-400">Account Number</p>
-            <p className="mt-1 text-sm font-semibold text-gray-800">XXXX XXXX 4582</p>
-          </div>
-          <div>
-            <p className="text-xs text-gray-400">IFSC Code</p>
-            <p className="mt-1 text-sm font-semibold text-gray-800">DEMO0001234</p>
-          </div>
-        </div>
+        ) : (
+          <p className="mt-5 border-t border-gray-100 pt-5 text-sm text-amber-700">
+            {bankError || "Bank account details unavailable."}
+          </p>
+        )}
       </div>
 
       {/* Tabs */}
       <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
+
           <div className="flex gap-5">
             {["Transactions", "Payouts"].map((tab) => (
               <button
@@ -266,8 +534,9 @@ export default function SellerPaymentsPage() {
 
           {activeTab === "Transactions" && (
             <button
-              onClick={downloadTransactions}
-              className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+              onClick={exportTransactions}
+              disabled={!orders.length}
+              className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Download size={15} />
               Export CSV
@@ -277,178 +546,203 @@ export default function SellerPaymentsPage() {
 
         {activeTab === "Transactions" ? (
           <>
+            {/* Search and filters */}
             <div className="flex flex-col gap-3 p-5 sm:flex-row">
+
               <div className="relative flex-1">
-                <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <Search
+                  size={17}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+
                 <input
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search transaction, order or customer..."
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search order or customer..."
                   className="w-full rounded-lg border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-red-400"
                 />
               </div>
 
               <select
                 value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-red-400 sm:w-44"
+                onChange={(e) => {
+                  setFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-red-400 sm:w-48"
               >
-                <option value="All">All Status</option>
-                <option value="Completed">Completed</option>
-                <option value="Pending">Pending</option>
-                <option value="Failed">Failed</option>
+                <option value="All">All Payments</option>
+                <option value="PAID">Paid</option>
+                <option value="PENDING">Pending</option>
+                <option value="UNPAID">Unpaid</option>
+                <option value="FAILED">Failed</option>
+                <option value="PARTIALLY_REFUNDED">
+                  Partially Refunded
+                </option>
+                <option value="REFUNDED">Refunded</option>
               </select>
+
             </div>
 
+            {error && (
+              <div className="mx-5 mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {error}
+              </div>
+            )}
+
+            {/* Table */}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[850px] text-left">
+
                 <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                   <tr>
-                    <th className="px-5 py-4">Transaction</th>
+                    <th className="px-5 py-4">Order</th>
                     <th className="px-5 py-4">Customer</th>
                     <th className="px-5 py-4">Date</th>
                     <th className="px-5 py-4">Payment Method</th>
                     <th className="px-5 py-4">Amount</th>
-                    <th className="px-5 py-4">Status</th>
+                    <th className="px-5 py-4">Payment Status</th>
                   </tr>
                 </thead>
 
                 <tbody className="divide-y divide-gray-100">
-                  {filteredTransactions.map((transaction) => (
-                    <tr key={transaction.id} className="hover:bg-gray-50">
-                      <td className="px-5 py-4">
-                        <p className="text-sm font-semibold text-gray-800">{transaction.id}</p>
-                        <p className="mt-1 text-xs text-gray-400">Order #{transaction.order}</p>
-                      </td>
-                      <td className="px-5 py-4 text-sm text-gray-700">{transaction.customer}</td>
-                      <td className="px-5 py-4 text-sm text-gray-500">{transaction.date}</td>
-                      <td className="px-5 py-4">
-                        <span className="inline-flex items-center gap-2 text-sm text-gray-600">
-                          <CreditCard size={15} /> {transaction.method}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4 text-sm font-semibold text-gray-900">
-                        ₹{transaction.amount.toLocaleString("en-IN")}
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className={`rounded-full px-3 py-1 text-xs font-medium ${transactionStyles[transaction.status]}`}>
-                          {transaction.status}
-                        </span>
+
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-sm text-gray-400">
+                        Loading payment records...
                       </td>
                     </tr>
-                  ))}
+                  ) : orders.length > 0 ? (
+                    orders.map((order) => (
+                      <tr
+                        key={order.id}
+                        className="transition hover:bg-gray-50"
+                      >
+                        <td className="px-5 py-4">
+                          <p className="text-sm font-semibold text-gray-800">
+                            {order.order_number}
+                          </p>
 
-                  {filteredTransactions.length === 0 && (
+                          <p className="mt-1 text-xs text-gray-400">
+                            {order.suborder_number}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-gray-700">
+                          {order.customer_display_name || "—"}
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-gray-500">
+                          {formatDate(order.created_at)}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span className="inline-flex items-center gap-2 text-sm text-gray-600">
+                            <CreditCard size={15} />
+                            {order.payment_method || "—"}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-sm font-semibold text-gray-900">
+                          {formatMoney(
+                            order.grand_total,
+                            order.currency || "INR"
+                          )}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`rounded-full px-3 py-1 text-xs font-medium ${
+                              paymentStyles[order.payment_status] ||
+                              "bg-gray-100 text-gray-600"
+                            }`}
+                          >
+                            {(order.payment_status || "UNKNOWN").replaceAll(
+                              "_",
+                              " "
+                            )}
+                          </span>
+                        </td>
+
+                      </tr>
+                    ))
+                  ) : (
                     <tr>
-                      <td colSpan={6} className="px-5 py-12 text-center text-sm text-gray-500">
-                        No transactions found.
+                      <td
+                        colSpan={6}
+                        className="py-12 text-center text-sm text-gray-500"
+                      >
+                        No payment records found.
                       </td>
                     </tr>
                   )}
+
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-gray-100 px-5 py-4 text-sm text-gray-500">
-              Showing {filteredTransactions.length} of {transactions.length} transactions
+
+            {/* Pagination */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-5 py-4">
+
+              <p className="text-xs text-gray-500">
+                Showing {orders.length} of {count} records
+              </p>
+
+              <div className="flex items-center gap-3">
+                <button
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => p - 1)}
+                  className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+
+                <span className="text-xs text-gray-500">
+                  Page {page} of {totalPages}
+                </span>
+
+                <button
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => p + 1)}
+                  className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+
             </div>
           </>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[650px] text-left">
-              <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-                <tr>
-                  <th className="px-5 py-4">Payout ID</th>
-                  <th className="px-5 py-4">Date</th>
-                  <th className="px-5 py-4">Method</th>
-                  <th className="px-5 py-4">Amount</th>
-                  <th className="px-5 py-4">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {payouts.map((payout) => (
-                  <tr key={payout.id} className="hover:bg-gray-50">
-                    <td className="px-5 py-4 text-sm font-semibold text-gray-800">{payout.id}</td>
-                    <td className="px-5 py-4 text-sm text-gray-500">{payout.date}</td>
-                    <td className="px-5 py-4 text-sm text-gray-600">{payout.method}</td>
-                    <td className="px-5 py-4 text-sm font-semibold text-gray-900">₹{payout.amount.toLocaleString("en-IN")}</td>
-                    <td className="px-5 py-4">
-                      <span className={`rounded-full px-3 py-1 text-xs font-medium ${payoutStyles[payout.status]}`}>
-                        {payout.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {payouts.length === 0 && <p className="py-10 text-center text-sm text-gray-500">No payouts found.</p>}
-          </div>
-        )}
-      </div>
+          <div className="p-8 text-center">
 
-      {/* Payout Modal */}
-      {showPayoutModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form onSubmit={handlePayout} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-gray-900">Request Payout</h2>
-                <p className="mt-1 text-sm text-gray-500">Request a transfer to your payout account.</p>
-              </div>
-              <button type="button" onClick={() => setShowPayoutModal(false)} className="text-gray-400 hover:text-gray-700">
-                <X size={21} />
-              </button>
-            </div>
-
-            <div className="rounded-lg bg-gray-50 p-4">
-              <p className="text-xs text-gray-500">Available Balance</p>
-              <p className="mt-1 text-2xl font-bold text-gray-900">
-                ₹{availableBalance.toLocaleString("en-IN")}
-              </p>
-            </div>
-
-            <label className="mt-5 block text-sm font-medium text-gray-700">
-              Payout Amount (₹)
-            </label>
-            <input
-              type="number"
-              min="1"
-              max={availableBalance}
-              value={payoutAmount}
-              onChange={(e) => setPayoutAmount(e.target.value)}
-              placeholder="Enter amount"
-              className="mt-2 w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
+            <FileText
+              size={35}
+              className="mx-auto mb-3 text-gray-300"
             />
 
-            <div className="mt-4 flex items-center gap-3 rounded-lg border border-gray-100 p-3">
-              <Building2 size={20} className="text-gray-500" />
-              <div>
-                <p className="text-sm font-semibold text-gray-800">Demo Bank Account</p>
-                <p className="text-xs text-gray-400">XXXX XXXX 4582</p>
-              </div>
-            </div>
+            <h3 className="font-semibold text-gray-800">
+              Payout History Unavailable
+            </h3>
 
-            <p className="mt-3 text-xs text-gray-400">
-              This is a frontend demo. No actual money will be transferred.
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
+              Seller payout history, settlement batches, transfer
+              references and payout initiation APIs are not available
+              in the current backend contract.
             </p>
 
-            <div className="mt-6 flex gap-3">
-              <button
-                type="button"
-                onClick={() => setShowPayoutModal(false)}
-                className="flex-1 rounded-lg border border-gray-200 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="flex-1 rounded-lg bg-red-500 py-2.5 text-sm font-semibold text-white hover:bg-red-600"
-              >
-                Submit Request
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            <p className="mt-4 text-xs font-semibold text-amber-700">
+              Backend financial module required
+            </p>
+
+          </div>
+        )}
+
+      </div>
+
     </div>
   );
 }

@@ -1,7 +1,7 @@
-
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { apiRequest } from "../../../lib/api";
 import {
   TrendingUp,
   IndianRupee,
@@ -14,62 +14,27 @@ import {
   BarChart3,
 } from "lucide-react";
 
-const analyticsData = {
-  Weekly: {
-    revenue: 58400,
-    orders: 48,
-    customers: 36,
-    conversion: 3.8,
-    chart: [
-      { label: "Mon", revenue: 6200, orders: 5 },
-      { label: "Tue", revenue: 7800, orders: 7 },
-      { label: "Wed", revenue: 5400, orders: 4 },
-      { label: "Thu", revenue: 9200, orders: 8 },
-      { label: "Fri", revenue: 8600, orders: 7 },
-      { label: "Sat", revenue: 12400, orders: 10 },
-      { label: "Sun", revenue: 8800, orders: 7 },
-    ],
-  },
-  Monthly: {
-    revenue: 245800,
-    orders: 248,
-    customers: 186,
-    conversion: 4.2,
-    chart: [
-      { label: "Week 1", revenue: 42000, orders: 42 },
-      { label: "Week 2", revenue: 56800, orders: 54 },
-      { label: "Week 3", revenue: 62400, orders: 65 },
-      { label: "Week 4", revenue: 84600, orders: 87 },
-    ],
-  },
-  Yearly: {
-    revenue: 2485600,
-    orders: 2480,
-    customers: 1842,
-    conversion: 4.5,
-    chart: [
-      { label: "Jan", revenue: 120000, orders: 120 },
-      { label: "Feb", revenue: 145000, orders: 140 },
-      { label: "Mar", revenue: 165000, orders: 160 },
-      { label: "Apr", revenue: 178000, orders: 175 },
-      { label: "May", revenue: 195000, orders: 190 },
-      { label: "Jun", revenue: 210000, orders: 205 },
-      { label: "Jul", revenue: 225000, orders: 220 },
-      { label: "Aug", revenue: 240000, orders: 235 },
-      { label: "Sep", revenue: 215000, orders: 210 },
-      { label: "Oct", revenue: 245000, orders: 240 },
-      { label: "Nov", revenue: 270000, orders: 270 },
-      { label: "Dec", revenue: 277600, orders: 315 },
-    ],
-  },
+const periods = {
+  Weekly: ["this_week", "daily"],
+  Monthly: ["this_month", "weekly"],
+  Yearly: ["this_year", "monthly"],
 };
 
-const topProducts = [
-  { name: "Oversized Essential T-Shirt", category: "T-Shirts", sold: 342, revenue: 444558, stock: 48 },
-  { name: "Premium Cotton Hoodie", category: "Hoodies", sold: 218, revenue: 435782, stock: 26 },
-  { name: "Classic Relaxed Shirt", category: "Shirts", sold: 176, revenue: 211200, stock: 62 },
-  { name: "Minimal Graphic Tee", category: "T-Shirts", sold: 154, revenue: 200046, stock: 18 },
-];
+const statusColors = {
+  DELIVERED: "bg-green-500",
+  PROCESSING: "bg-blue-500",
+  CONFIRMED: "bg-sky-500",
+  PACKED: "bg-indigo-500",
+  SHIPPED: "bg-violet-500",
+  PENDING: "bg-amber-500",
+  CANCELLED: "bg-red-500",
+  EXPIRED: "bg-gray-400",
+};
+
+const changeText = (c) =>
+  c?.percentage != null
+    ? `${Number(c.percentage) > 0 ? "+" : ""}${c.percentage}%`
+    : "—";
 
 function MetricCard({ title, value, change, icon: Icon, color, prefix = "" }) {
   return (
@@ -80,7 +45,7 @@ function MetricCard({ title, value, change, icon: Icon, color, prefix = "" }) {
       </div>
       <h3 className="mt-4 text-2xl font-bold text-gray-900">{prefix}{value}</h3>
       <div className="mt-2 flex items-center gap-1 text-xs font-medium text-green-600">
-        <ArrowUpRight size={14} />
+        {String(change).startsWith("-") ? <ArrowDownRight size={14} /> : <ArrowUpRight size={14} />}
         {change} vs previous period
       </div>
     </div>
@@ -89,24 +54,58 @@ function MetricCard({ title, value, change, icon: Icon, color, prefix = "" }) {
 
 export default function SellerAnalyticsPage() {
   const [period, setPeriod] = useState("Monthly");
-  const data = analyticsData[period];
+  const [report, setReport] = useState(null);
+  const [error, setError] = useState("");
 
-  const maxRevenue = Math.max(...data.chart.map((item) => item.revenue));
+  useEffect(() => {
+    let active = true;
+    const [range, interval] = periods[period];
+    const base = `period=${range}&currency=INR`;
+    setReport(null);
+    setError("");
 
-  const totalChartRevenue = useMemo(
-    () => data.chart.reduce((sum, item) => sum + item.revenue, 0),
-    [data]
+    Promise.all([
+      apiRequest(`vendor/analytics/summary/?${base}`),
+      apiRequest(`vendor/analytics/sales/?${base}&interval=${interval}`),
+      apiRequest(`vendor/analytics/top-products/?${base}&page_size=4`),
+    ])
+      .then(([summary, sales, top]) => active && setReport({ summary, sales, top }))
+      .catch((err) => active && setError(err.message));
+
+    return () => {
+      active = false;
+    };
+  }, [period]);
+
+  const current = report?.summary.current;
+  const comparison = report?.summary.comparison;
+  const money = current?.sales.find((s) => s.currency === "INR");
+  const data = {
+    revenue: Number(money?.gross_sales || 0),
+    orders: money?.orders || 0,
+    customers: current?.customers || 0,
+    chart: (report?.sales.points || []).map((p) => ({
+      label: new Date(p.period_start).toLocaleDateString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        ...(period === "Yearly"
+          ? { month: "short" }
+          : { day: "numeric", month: "short" }),
+      }),
+      revenue: Number(p.gross_sales),
+      orders: p.orders,
+    })),
+  };
+  const topProducts = report?.top.results || [];
+  const maxRevenue = Math.max(1, ...data.chart.map((item) => item.revenue));
+  const totalChartRevenue = data.chart.reduce((sum, i) => sum + i.revenue, 0);
+  const orderBreakdown = Object.entries(current?.operations.status_counts || {}).map(
+    ([key, value]) => ({
+      label: key.charAt(0) + key.slice(1).toLowerCase(),
+      value,
+      color: statusColors[key] || "bg-gray-400",
+    })
   );
-
-  const orderBreakdown = [
-    { label: "Delivered", value: 156, color: "bg-green-500" },
-    { label: "Processing", value: 38, color: "bg-blue-500" },
-    { label: "Shipped", value: 32, color: "bg-violet-500" },
-    { label: "Pending", value: 14, color: "bg-amber-500" },
-    { label: "Cancelled", value: 8, color: "bg-red-500" },
-  ];
-
-  const totalBreakdown = orderBreakdown.reduce((sum, item) => sum + item.value, 0);
+  const totalBreakdown = Math.max(1, orderBreakdown.reduce((sum, i) => sum + i.value, 0));
 
   return (
     <div className="space-y-7">
@@ -128,16 +127,18 @@ export default function SellerAnalyticsPage() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Demo analytics: These figures are illustrative sample data, not actual store performance.
-      </div>
+      {(error || !report) && (
+        <div className="rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600">
+          {error || "Loading analytics..."}
+        </div>
+      )}
 
       {/* Metrics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard title="Total Revenue" value={data.revenue.toLocaleString("en-IN")} prefix="₹" change="+18.6%" icon={IndianRupee} color="bg-red-50 text-red-600" />
-        <MetricCard title="Total Orders" value={data.orders.toLocaleString("en-IN")} change="+12.4%" icon={ShoppingBag} color="bg-blue-50 text-blue-600" />
-        <MetricCard title="Customers" value={data.customers.toLocaleString("en-IN")} change="+8.2%" icon={Users} color="bg-green-50 text-green-600" />
-        <MetricCard title="Conversion Rate" value={`${data.conversion}%`} change="+0.6%" icon={TrendingUp} color="bg-amber-50 text-amber-600" />
+        <MetricCard title="Total Revenue" value={data.revenue.toLocaleString("en-IN")} prefix="₹" change={changeText(comparison?.gross_sales.find((s) => s.currency === "INR"))} icon={IndianRupee} color="bg-red-50 text-red-600" />
+        <MetricCard title="Total Orders" value={data.orders.toLocaleString("en-IN")} change={changeText(comparison?.qualifying_orders)} icon={ShoppingBag} color="bg-blue-50 text-blue-600" />
+        <MetricCard title="Customers" value={data.customers.toLocaleString("en-IN")} change={changeText(comparison?.customers)} icon={Users} color="bg-green-50 text-green-600" />
+        <MetricCard title="Conversion Rate" value="Unavailable" change="—" icon={TrendingUp} color="bg-amber-50 text-amber-600" />
       </div>
 
       {/* Sales Chart */}
@@ -215,25 +216,25 @@ export default function SellerAnalyticsPage() {
 
           <div className="mt-5 space-y-5">
             {topProducts.map((product, index) => (
-              <div key={product.name} className="border-b border-gray-100 pb-4 last:border-0 last:pb-0">
+              <div key={`${product.offer_id}-${product.currency}`} className="border-b border-gray-100 pb-4 last:border-0 last:pb-0">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex gap-3">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-sm font-bold text-gray-600">
                       {index + 1}
                     </div>
                     <div>
-                      <h3 className="text-sm font-semibold text-gray-800">{product.name}</h3>
-                      <p className="mt-1 text-xs text-gray-400">{product.category} · {product.sold} sold</p>
+                      <h3 className="text-sm font-semibold text-gray-800">{product.product_name}</h3>
+                      <p className="mt-1 text-xs text-gray-400">{product.seller_sku} · {product.quantity_sold} sold</p>
                     </div>
                   </div>
                   <p className="whitespace-nowrap text-sm font-bold text-gray-900">
-                    ₹{product.revenue.toLocaleString("en-IN")}
+                    ₹{Number(product.gross_sales).toLocaleString("en-IN")}
                   </p>
                 </div>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100">
-                  <div style={{ width: `${(product.sold / topProducts[0].sold) * 100}%` }} className="h-full rounded-full bg-red-400" />
+                  <div style={{ width: `${(product.quantity_sold / Math.max(1, topProducts[0].quantity_sold)) * 100}%` }} className="h-full rounded-full bg-red-400" />
                 </div>
-                <p className="mt-1 text-xs text-gray-400">Stock available: {product.stock}</p>
+                <p className="mt-1 text-xs text-gray-400">Orders: {product.orders}</p>
               </div>
             ))}
           </div>

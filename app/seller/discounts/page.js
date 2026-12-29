@@ -1,7 +1,7 @@
-
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { apiRequest } from "../../../lib/api";
 import {
   Plus,
   Search,
@@ -14,11 +14,7 @@ import {
   CheckCircle,
 } from "lucide-react";
 
-const initialCoupons = [
-  { id: 1, code: "WELCOME20", type: "Percentage", value: 20, minimum: 999, limit: 100, used: 42, expiry: "2027-01-31", active: true },
-  { id: 2, code: "FLAT500", type: "Fixed", value: 500, minimum: 2499, limit: 50, used: 18, expiry: "2027-01-15", active: true },
-  { id: 3, code: "NEWYEAR15", type: "Percentage", value: 15, minimum: 1499, limit: 200, used: 76, expiry: "2027-01-10", active: false },
-];
+const PAGE_SIZE = 20;
 
 const emptyForm = {
   code: "",
@@ -30,27 +26,71 @@ const emptyForm = {
 };
 
 export default function DiscountsPage() {
-  const [coupons, setCoupons] = useState(initialCoupons);
+  const [coupons, setCoupons] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [count, setCount] = useState(0);
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const filteredCoupons = useMemo(
-    () => coupons.filter((coupon) =>
-      coupon.code.toLowerCase().includes(search.toLowerCase())
-    ),
-    [coupons, search]
-  );
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-  const activeCount = coupons.filter((c) => c.active).length;
-  const totalUses = coupons.reduce((sum, c) => sum + c.used, 0);
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(PAGE_SIZE),
+    });
+    if (query) params.set("search", query);
+
+    setLoading(true);
+    setPageError("");
+
+    apiRequest(`vendor/coupons/?${params}`)
+      .then((data) => {
+        if (!active) return;
+        setCoupons(data.results);
+        setCount(data.count);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setCoupons([]);
+        setCount(0);
+        setPageError(err.message);
+      })
+      .finally(() => active && setLoading(false));
+
+    return () => {
+      active = false;
+    };
+  }, [page, query, reloadKey]);
+
+  useEffect(() => {
+    apiRequest("vendor/coupons/summary/")
+      .then(setSummary)
+      .catch(() => setSummary(null));
+  }, [reloadKey]);
+
+  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleCreate = (e) => {
+  const handleCreate = async (e) => {
     e.preventDefault();
     setError("");
 
@@ -61,11 +101,6 @@ export default function DiscountsPage() {
 
     if (!code || !form.value || !form.limit || !form.expiry) {
       setError("Please fill all required fields.");
-      return;
-    }
-
-    if (coupons.some((coupon) => coupon.code === code)) {
-      setError("This coupon code already exists.");
       return;
     }
 
@@ -84,36 +119,48 @@ export default function DiscountsPage() {
       return;
     }
 
-    setCoupons((prev) => [
-      {
-        id: Date.now(),
-        code,
-        type: form.type,
-        value,
-        minimum,
-        limit,
-        used: 0,
-        expiry: form.expiry,
-        active: true,
-      },
-      ...prev,
-    ]);
-
-    setForm(emptyForm);
-    setShowModal(false);
+    setBusy(true);
+    try {
+      await apiRequest("vendor/coupons/", {
+        method: "POST",
+        body: {
+          code,
+          name: code,
+          discount_type:
+            form.type === "Percentage" ? "PERCENTAGE" : "FIXED_AMOUNT",
+          discount_value: value.toFixed(2),
+          currency: "INR",
+          min_purchase_amount: minimum.toFixed(2),
+          global_usage_limit: limit,
+          starts_at: new Date().toISOString(),
+          ends_at: `${form.expiry}T23:59:59+05:30`,
+        },
+      });
+      setForm(emptyForm);
+      setShowModal(false);
+      setPage(1);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const toggleCoupon = (id) => {
-    setCoupons((prev) =>
-      prev.map((coupon) =>
-        coupon.id === id ? { ...coupon, active: !coupon.active } : coupon
-      )
-    );
-  };
-
-  const deleteCoupon = (id) => {
-    if (window.confirm("Are you sure you want to delete this coupon?")) {
-      setCoupons((prev) => prev.filter((coupon) => coupon.id !== id));
+  const toggleCoupon = async (coupon) => {
+    const action = coupon.is_active ? "deactivate" : "activate";
+    setBusy(true);
+    setPageError("");
+    try {
+      await apiRequest(`vendor/coupons/${coupon.id}/${action}/`, {
+        method: "POST",
+        body: {},
+      });
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setPageError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -138,15 +185,17 @@ export default function DiscountsPage() {
         </button>
       </div>
 
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Demo data: Coupon creation and changes are stored only in frontend state. Real coupon application requires API integration.
-      </div>
+      {pageError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {pageError}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
-          { title: "Total Coupons", value: coupons.length, icon: Tag, color: "bg-red-50 text-red-600" },
-          { title: "Active Coupons", value: activeCount, icon: CheckCircle, color: "bg-green-50 text-green-600" },
-          { title: "Total Redemptions", value: totalUses, icon: TicketPercent, color: "bg-blue-50 text-blue-600" },
+          { title: "Total Coupons", value: summary?.total_coupons ?? "—", icon: Tag, color: "bg-red-50 text-red-600" },
+          { title: "Active Coupons", value: summary?.active_coupons ?? "—", icon: CheckCircle, color: "bg-green-50 text-green-600" },
+          { title: "Total Redemptions", value: summary?.redemption_analytics_available ? summary.redeemed_count : "—", icon: TicketPercent, color: "bg-blue-50 text-blue-600" },
         ].map((item) => (
           <div key={item.title} className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
@@ -168,40 +217,46 @@ export default function DiscountsPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 p-5 lg:grid-cols-2">
-          {filteredCoupons.map((coupon) => (
+          {!loading && coupons.map((coupon) => (
             <div key={coupon.id} className="rounded-xl border border-gray-200 p-5 transition hover:border-red-200">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="rounded-xl bg-red-50 p-3 text-red-500"><TicketPercent size={22} /></div>
                   <div>
                     <h3 className="font-bold tracking-wide text-gray-900">{coupon.code}</h3>
-                    <p className="mt-1 text-xs text-gray-500">{coupon.type === "Percentage" ? `${coupon.value}% OFF` : `₹${coupon.value} OFF`}</p>
+                    <p className="mt-1 text-xs text-gray-500">{coupon.discount_type === "PERCENTAGE" ? `${Number(coupon.discount_value)}% OFF` : coupon.discount_type === "FREE_SHIPPING" ? "Free shipping" : `${coupon.currency} ${Number(coupon.discount_value)} OFF`}</p>
                   </div>
                 </div>
-                <span className={`rounded-full px-3 py-1 text-xs font-medium ${coupon.active ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-600"}`}>
-                  {coupon.active ? "Active" : "Inactive"}
+                <span className={`rounded-full px-3 py-1 text-xs font-medium ${coupon.effective_status === "ACTIVE" ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-600"}`}>
+                  {coupon.effective_status}
                 </span>
               </div>
 
               <div className="mt-5 grid grid-cols-2 gap-4 text-sm">
-                <div><p className="text-gray-400">Minimum Order</p><p className="mt-1 font-semibold text-gray-800">₹{coupon.minimum.toLocaleString("en-IN")}</p></div>
-                <div><p className="text-gray-400">Usage</p><p className="mt-1 font-semibold text-gray-800">{coupon.used}/{coupon.limit}</p></div>
-                <div><p className="text-gray-400">Expiry Date</p><p className="mt-1 flex items-center gap-1 font-medium text-gray-700"><CalendarDays size={14} />{coupon.expiry}</p></div>
-                <div><p className="text-gray-400">Remaining</p><p className="mt-1 font-semibold text-gray-800">{Math.max(0, coupon.limit - coupon.used)}</p></div>
+                <div><p className="text-gray-400">Minimum Order</p><p className="mt-1 font-semibold text-gray-800">₹{Number(coupon.min_purchase_amount || 0).toLocaleString("en-IN")}</p></div>
+                <div><p className="text-gray-400">Usage</p><p className="mt-1 font-semibold text-gray-800">—/{coupon.global_usage_limit ?? "∞"}</p></div>
+                <div><p className="text-gray-400">Expiry Date</p><p className="mt-1 flex items-center gap-1 font-medium text-gray-700"><CalendarDays size={14} />{coupon.ends_at ? new Date(coupon.ends_at).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" }) : "No expiry"}</p></div>
+                <div><p className="text-gray-400">Remaining</p><p className="mt-1 font-semibold text-gray-800">—</p></div>
               </div>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
                 <button onClick={() => copyCode(coupon.code)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-red-600"><Copy size={14} /> Copy Code</button>
                 <div className="flex items-center gap-3">
-                  <button onClick={() => toggleCoupon(coupon.id)} className={`text-xs font-semibold ${coupon.active ? "text-amber-600" : "text-green-600"}`}>
-                    {coupon.active ? "Deactivate" : "Activate"}
+                  <button onClick={() => toggleCoupon(coupon)} disabled={busy || !coupon.allowed_actions.includes(coupon.is_active ? "deactivate" : "activate")} className={`text-xs font-semibold disabled:opacity-50 ${coupon.is_active ? "text-amber-600" : "text-green-600"}`}>
+                    {coupon.is_active ? "Deactivate" : "Activate"}
                   </button>
-                  <button onClick={() => deleteCoupon(coupon.id)} className="text-gray-400 hover:text-red-600"><Trash2 size={16} /></button>
+                  <button disabled title="Delete is not supported. Deactivate instead." className="cursor-not-allowed text-gray-300"><Trash2 size={16} /></button>
                 </div>
               </div>
             </div>
           ))}
-          {filteredCoupons.length === 0 && <p className="col-span-full py-10 text-center text-sm text-gray-500">No coupons found.</p>}
+          {(loading || (!pageError && coupons.length === 0)) && <p className="col-span-full py-10 text-center text-sm text-gray-500">{loading ? "Loading coupons..." : "No coupons found."}</p>}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-gray-100 px-5 py-4 text-sm text-gray-500">
+          <button type="button" disabled={loading || page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Previous</button>
+          <span>{page} / {totalPages}</span>
+          <button type="button" disabled={loading || page >= totalPages} onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Next</button>
         </div>
       </div>
 
@@ -254,7 +309,7 @@ export default function DiscountsPage() {
 
             <div className="mt-6 flex gap-3">
               <button type="button" onClick={() => setShowModal(false)} className="flex-1 rounded-lg border border-gray-200 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancel</button>
-              <button type="submit" className="flex-1 rounded-lg bg-red-500 py-2.5 text-sm font-semibold text-white hover:bg-red-600">Create Coupon</button>
+              <button type="submit" disabled={busy} className="disabled:opacity-50 flex-1 rounded-lg bg-red-500 py-2.5 text-sm font-semibold text-white hover:bg-red-600">Create Coupon</button>
             </div>
           </form>
         </div>

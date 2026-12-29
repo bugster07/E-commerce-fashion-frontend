@@ -28,7 +28,7 @@ const settingsGroups = [
         title: "Password & Security",
         description: "Manage your password and account security.",
         icon: Lock,
-        href: "/seller/settings/security",
+        href: "/seller/settings/profile",
       },
     ],
   },
@@ -67,6 +67,7 @@ const settingsGroups = [
 export default function SellerSettingsPage() {
   return (
     <div className="space-y-7">
+      {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-gray-900">
           Settings
@@ -76,9 +77,10 @@ export default function SellerSettingsPage() {
         </p>
       </div>
 
+      {/* Overview */}
       <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-red-600">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
             <Settings size={26} />
           </div>
 
@@ -93,6 +95,7 @@ export default function SellerSettingsPage() {
         </div>
       </div>
 
+      {/* Settings Groups */}
       {settingsGroups.map((group) => (
         <section key={group.title} className="space-y-3">
           <div>
@@ -110,7 +113,7 @@ export default function SellerSettingsPage() {
 
               return (
                 <Link
-                  key={item.title}
+                  key={item.href + item.title}
                   href={item.href}
                   className={`group flex items-center justify-between gap-4 p-5 transition hover:bg-gray-50 ${
                     index !== group.items.length - 1
@@ -144,6 +147,7 @@ export default function SellerSettingsPage() {
         </section>
       ))}
 
+      {/* Security Notice */}
       <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
         <div className="flex items-start gap-3">
           <ShieldCheck

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -629,19 +628,5 @@ export default function ShippingZonesPage() {
         </div>
       )}
     </div>
-  );
-}
-
-function StatusBadge({ active }) {
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-        active
-          ? "bg-green-50 text-green-700"
-          : "bg-gray-100 text-gray-600"
-      }`}
-    >
-      {active ? "Active" : "Inactive"}
-    </span>
   );
 }

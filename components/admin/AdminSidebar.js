@@ -8,510 +8,637 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   ShoppingCart,
-  Package,
-  Boxes,
   Store,
-  Truck,
   Users,
+  Package,
+  Layers3,
+  Boxes,
+  Truck,
+  Tags,
+  Percent,
+  BarChart3,
   ShieldCheck,
   Settings,
-  Headset,
+  HelpCircle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
-  Tags,
-  Layers,
-  SlidersHorizontal,
-  Percent,
-  User,
-  MessageCircle,
-  BookOpen,
-  CircleHelp,
-  FolderTree,
-  Shapes,
-  PackageCheck,
-  MapPin,
-  Route,
-  ClipboardList,
-  AlertTriangle,
-  PackageX,
-  KeyRound,
   X,
+  FolderTree,
+  SlidersHorizontal,
+  GitBranch,
+  Settings2,
+  FileText,
+  Headphones,
+  CircleHelp,
+  UserCog,
+  Building2,
+  Wallet,
+  MessageSquare,
+  Receipt,
+  ClipboardList,
+  Menu,
 } from "lucide-react";
 
-/* NAVIGATION DATA */
-
-const mainItems = [
-  { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
-  { name: "Orders", href: "/admin/orders", icon: ShoppingCart },
-  { name: "Tenants / Stores", href: "/admin/tenants", icon: Store },
-  { name: "Staff", href: "/admin/staff", icon: Users },
+const mainMenu = [
+  {
+    name: "Dashboard",
+    href: "/admin",
+    icon: LayoutDashboard,
+    exact: true,
+  },
+  {
+    name: "Orders",
+    href: "/admin/orders",
+    icon: ShoppingCart,
+  },
+  {
+    name: "Vendors",
+    href: "/admin/vendors",
+    icon: Store,
+  },
+  {
+    name: "Customers",
+    href: "/admin/customers",
+    icon: Users,
+  },
+  {
+    name: "Products",
+    href: "/admin/products",
+    icon: Package,
+  },
+  {
+    name: "Inventory",
+    icon: Boxes,
+    children: [
+      {
+        name: "Inventory Overview",
+        href: "/admin/inventory",
+        icon: LayoutDashboard,
+      },
+    ],
+  },
+  {
+    name: "Catalog",
+    icon: Layers3,
+    children: [
+      {
+        name: "Catalog Overview",
+        href: "/admin/catalog",
+        icon: LayoutDashboard,
+      },
+      {
+        name: "Categories",
+        href: "/admin/catalog/categories",
+        icon: FolderTree,
+      },
+      {
+        name: "Products",
+        href: "/admin/catalog/products",
+        icon: Package,
+      },
+      {
+        name: "Brands",
+        href: "/admin/catalog/brands",
+        icon: Tags,
+      },
+      {
+        name: "Attributes",
+        href: "/admin/catalog/attributes",
+        icon: SlidersHorizontal,
+      },
+      {
+        name: "Attribute Options",
+        href: "/admin/catalog/attribute-options",
+        icon: Settings2,
+      },
+      {
+        name: "Category Attributes",
+        href: "/admin/catalog/category-attributes",
+        icon: GitBranch,
+      },
+      {
+        name: "Variants",
+        href: "/admin/catalog/variants",
+        icon: Boxes,
+      },
+      {
+        name: "Tax Rates",
+        href: "/admin/catalog/tax-rates",
+        icon: Percent,
+      },
+    ],
+  },
+  {
+    name: "Shipping",
+    icon: Truck,
+    children: [
+      {
+        name: "Shipping Overview",
+        href: "/admin/shipping",
+        icon: LayoutDashboard,
+      },
+      {
+        name: "Methods",
+        href: "/admin/shipping/methods",
+        icon: Truck,
+      },
+      {
+        name: "Zones",
+        href: "/admin/shipping/zones",
+        icon: Store,
+      },
+      {
+        name: "Zone Rules",
+        href: "/admin/shipping/zone-rules",
+        icon: ClipboardList,
+      },
+    ],
+  },
+  {
+    name: "Tenants / Stores",
+    href: "/admin/tenants",
+    icon: Building2,
+  },
+  {
+    name: "Commissions",
+    href: "/admin/commissions",
+    icon: Percent,
+  },
+  {
+    name: "Payouts",
+    href: "/admin/payouts",
+    icon: Wallet,
+  },
+  {
+    name: "Coupons",
+    href: "/admin/coupons",
+    icon: Tags,
+  },
+  {
+    name: "Analytics",
+    href: "/admin/analytics",
+    icon: BarChart3,
+  },
+  {
+    name: "Reviews",
+    href: "/admin/reviews",
+    icon: MessageSquare,
+  },
+  {
+    name: "Staff",
+    href: "/admin/staff",
+    icon: UserCog,
+  },
+  {
+    name: "Roles & Permissions",
+    href: "/admin/permissions",
+    icon: ShieldCheck,
+  },
+  {
+    name: "Invoices",
+    href: "/admin/invoices",
+    icon: Receipt,
+  },
 ];
 
-const catalogItems = [
-  { name: "Products", href: "/admin/catalog/products", icon: Package },
-  { name: "Categories", href: "/admin/catalog/categories", icon: FolderTree },
-  { name: "Brands", href: "/admin/catalog/brands", icon: Tags },
-  { name: "Attributes", href: "/admin/catalog/attributes", icon: SlidersHorizontal },
-  { name: "Attribute Options", href: "/admin/catalog/attribute-options", icon: ClipboardList },
-  { name: "Category Attributes", href: "/admin/catalog/category-attributes", icon: Layers },
-  { name: "Variants", href: "/admin/catalog/variants", icon: Shapes },
-  { name: "Tax Rates", href: "/admin/catalog/tax-rates", icon: Percent },
+const settingsMenu = [
+  {
+    name: "General Settings",
+    href: "/admin/settings",
+    icon: Settings,
+  },
+  {
+    name: "Commission Settings",
+    href: "/admin/settings/commissions",
+    icon: Percent,
+  },
+  {
+    name: "Notifications",
+    href: "/admin/settings/notifications",
+    icon: MessageSquare,
+  },
+  {
+    name: "Security",
+    href: "/admin/settings/security",
+    icon: ShieldCheck,
+  },
+  {
+    name: "Admin Profile",
+    href: "/admin/settings/profile",
+    icon: Users,
+  },
 ];
 
-const inventoryItems = [
-  { name: "All Inventory", href: "/admin/inventory", icon: Boxes },
-  { name: "Low Stock", href: "/admin/inventory/low-stock", icon: AlertTriangle },
-  { name: "Out of Stock", href: "/admin/inventory/out-of-stock", icon: PackageX },
+const helpMenu = [
+  {
+    name: "Contact Support",
+    href: "/admin/support",
+    icon: Headphones,
+  },
+  {
+    name: "Help Center",
+    href: "/admin/help",
+    icon: CircleHelp,
+  },
+  {
+    name: "Documentation",
+    href: "/admin/documentation",
+    icon: FileText,
+  },
 ];
 
-const shippingItems = [
-  { name: "Shipping Methods", href: "/admin/shipping/methods", icon: Truck },
-  { name: "Shipping Zones", href: "/admin/shipping/zones", icon: MapPin },
-  { name: "Zone Rules", href: "/admin/shipping/zone-rules", icon: Route },
-  { name: "Shipping Rates", href: "/admin/shipping/rates", icon: ClipboardList },
-];
-
-const accessItems = [
-  { name: "Roles", href: "/admin/roles", icon: ShieldCheck },
-  { name: "Permissions", href: "/admin/permissions", icon: KeyRound },
-];
-
-const settingsItems = [
-  { name: "Store Profile", href: "/admin/settings/profile", icon: User },
-  { name: "Configuration", href: "/admin/settings/configuration", icon: SlidersHorizontal },
-];
-
-const helpItems = [
-  { name: "Contact Support", icon: MessageCircle },
-  { name: "Help Center", icon: BookOpen },
-  { name: "FAQs", icon: CircleHelp },
-];
-
-/* HELPERS */
-
-function isRouteActive(pathname, href) {
-  if (href === "/admin") return pathname === "/admin";
+function isActivePath(pathname, href, exact = false) {
+  if (exact) return pathname === href;
 
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/* NORMAL LINK */
-
-function NavLink({ item, collapsed, pathname, onNavigate }) {
+function SidebarLink({
+  item,
+  pathname,
+  collapsed,
+  onNavigate,
+}) {
   const Icon = item.icon;
-  const active = isRouteActive(pathname, item.href);
+
+  const active = isActivePath(
+    pathname,
+    item.href,
+    item.exact
+  );
 
   return (
     <Link
       href={item.href}
       onClick={onNavigate}
       title={collapsed ? item.name : undefined}
-      aria-current={active ? "page" : undefined}
-      className={`flex items-center rounded-lg py-3 text-sm font-medium transition-all ${
-        collapsed ? "justify-center px-0" : "gap-3 px-3"
-      } ${
+      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
         active
           ? "bg-red-50 text-red-600"
-          : "text-gray-500 hover:bg-red-50 hover:text-red-600"
-      }`}
+          : "text-slate-600 hover:bg-slate-50 hover:text-red-600"
+      } ${collapsed ? "justify-center px-2" : ""}`}
     >
-      <Icon size={19} className="shrink-0" />
-      {!collapsed && <span>{item.name}</span>}
+      {active && (
+        <span className="absolute left-0 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r-full bg-red-600" />
+      )}
+
+      <Icon
+        size={19}
+        strokeWidth={active ? 2.4 : 1.9}
+        className={`shrink-0 ${
+          active
+            ? "text-red-600"
+            : "text-slate-500 group-hover:text-red-600"
+        }`}
+      />
+
+      {!collapsed && (
+        <span className="flex-1 truncate">
+          {item.name}
+        </span>
+      )}
+
+      {collapsed && (
+        <span className="pointer-events-none absolute left-full z-[70] ml-3 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white opacity-0 shadow-lg transition group-hover:opacity-100">
+          {item.name}
+        </span>
+      )}
     </Link>
   );
 }
 
-/* DROPDOWN GROUP */
-
-function NavGroup({
-  title,
-  icon: Icon,
-  items,
-  collapsed,
-  setCollapsed,
-  pathname,
-  onNavigate,
-}) {
-  const groupActive = items.some((item) =>
-    isRouteActive(pathname, item.href)
-  );
-
-  const [open, setOpen] = useState(groupActive);
-
-  useEffect(() => {
-    if (groupActive) setOpen(true);
-  }, [groupActive]);
-
-  const handleToggle = () => {
-    if (collapsed) {
-      setCollapsed(false);
-      setOpen(true);
-      return;
-    }
-
-    setOpen((prev) => !prev);
-  };
-
-  return (
-    <div>
-      <button
-        type="button"
-        onClick={handleToggle}
-        title={collapsed ? title : undefined}
-        aria-expanded={!collapsed && open}
-        className={`flex w-full items-center rounded-lg py-3 text-sm font-medium transition ${
-          collapsed ? "justify-center px-0" : "justify-between px-3"
-        } ${
-          groupActive
-            ? "bg-red-50 text-red-600"
-            : "text-gray-500 hover:bg-red-50 hover:text-red-600"
-        }`}
-      >
-        <span className="flex items-center gap-3">
-          <Icon size={19} className="shrink-0" />
-          {!collapsed && title}
-        </span>
-
-        {!collapsed && (
-          <ChevronDown
-            size={16}
-            className={`transition-transform ${
-              open ? "rotate-180" : ""
-            }`}
-          />
-        )}
-      </button>
-
-      {!collapsed && open && (
-        <div className="ml-5 mt-1 space-y-1 border-l border-gray-200 pl-3">
-          {items.map((item) => {
-            const ItemIcon = item.icon;
-            const active = isRouteActive(pathname, item.href);
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium transition ${
-                  active
-                    ? "bg-red-50 text-red-600"
-                    : "text-gray-500 hover:bg-red-50 hover:text-red-600"
-                }`}
-              >
-                <ItemIcon size={15} className="shrink-0" />
-                {item.name}
-              </Link>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ADMIN SIDEBAR */
-
 export default function AdminSidebar({
-  collapsed,
-  setCollapsed,
-  mobileOpen,
-  setMobileOpen,
+  collapsed = false,
+  setCollapsed = () => {},
+  mobileOpen = false,
+  setMobileOpen = () => {},
 }) {
   const pathname = usePathname();
+
+  const [openGroups, setOpenGroups] = useState({
+    Catalog: pathname.startsWith("/admin/catalog"),
+    Inventory: pathname.startsWith("/admin/inventory"),
+    Shipping: pathname.startsWith("/admin/shipping"),
+  });
 
   const [settingsOpen, setSettingsOpen] = useState(
     pathname.startsWith("/admin/settings")
   );
 
-  const [helpOpen, setHelpOpen] = useState(false);
-
-  const closeMobile = () => setMobileOpen(false);
+  const [helpOpen, setHelpOpen] = useState(
+    pathname.startsWith("/admin/support") ||
+    pathname.startsWith("/admin/help") ||
+    pathname.startsWith("/admin/documentation")
+  );
 
   useEffect(() => {
+    setOpenGroups((previous) => ({
+      ...previous,
+      Catalog:
+        previous.Catalog ||
+        pathname.startsWith("/admin/catalog"),
+      Inventory:
+        previous.Inventory ||
+        pathname.startsWith("/admin/inventory"),
+      Shipping:
+        previous.Shipping ||
+        pathname.startsWith("/admin/shipping"),
+    }));
+
     if (pathname.startsWith("/admin/settings")) {
       setSettingsOpen(true);
     }
+
+    if (
+      pathname.startsWith("/admin/support") ||
+      pathname.startsWith("/admin/help") ||
+      pathname.startsWith("/admin/documentation")
+    ) {
+      setHelpOpen(true);
+    }
   }, [pathname]);
 
-  useEffect(() => {
+  const handleNavigate = () => {
     setMobileOpen(false);
-  }, [pathname, setMobileOpen]);
+  };
 
-  const handleBottomToggle = (section) => {
+  const toggleGroup = (name) => {
     if (collapsed) {
       setCollapsed(false);
-
-      if (section === "settings") setSettingsOpen(true);
-      if (section === "help") setHelpOpen(true);
-
+      setOpenGroups((previous) => ({
+        ...previous,
+        [name]: true,
+      }));
       return;
     }
 
-    if (section === "settings") {
-      setSettingsOpen((prev) => !prev);
-    }
-
-    if (section === "help") {
-      setHelpOpen((prev) => !prev);
-    }
+    setOpenGroups((previous) => ({
+      ...previous,
+      [name]: !previous[name],
+    }));
   };
 
-  const settingsActive = pathname.startsWith("/admin/settings");
+  const renderGroup = (item) => {
+    const Icon = item.icon;
 
-  return (
-    <>
-      {/* MOBILE OVERLAY */}
-      {mobileOpen && (
+    const groupActive = item.children.some((child) =>
+      isActivePath(pathname, child.href)
+    );
+
+    const isOpen = !!openGroups[item.name];
+
+    return (
+      <div key={item.name}>
         <button
           type="button"
-          aria-label="Close sidebar overlay"
-          onClick={closeMobile}
-          className="fixed inset-0 z-40 bg-black/40 md:hidden"
-        />
-      )}
+          onClick={() => toggleGroup(item.name)}
+          title={collapsed ? item.name : undefined}
+          aria-expanded={collapsed ? false : isOpen}
+          className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
+            groupActive
+              ? "bg-red-50 text-red-600"
+              : "text-slate-600 hover:bg-slate-50 hover:text-red-600"
+          } ${collapsed ? "justify-center px-2" : ""}`}
+        >
+          {groupActive && (
+            <span className="absolute left-0 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r-full bg-red-600" />
+          )}
 
-      <aside
-        className={`
-          fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col
-          border-r border-gray-200 bg-white shadow-xl
-          transition-all duration-300
-          md:sticky md:top-0 md:z-20 md:translate-x-0 md:shadow-none
-          ${collapsed ? "md:w-20" : "md:w-64"}
-          w-72
-          ${mobileOpen ? "translate-x-0" : "-translate-x-full"}
-        `}
+          <Icon
+            size={19}
+            className={`shrink-0 ${
+              groupActive
+                ? "text-red-600"
+                : "text-slate-500 group-hover:text-red-600"
+            }`}
+          />
+
+          {!collapsed && (
+            <>
+              <span className="flex-1 text-left">
+                {item.name}
+              </span>
+
+              <ChevronDown
+                size={16}
+                className={`transition-transform duration-200 ${
+                  isOpen ? "rotate-180" : ""
+                }`}
+              />
+            </>
+          )}
+
+          {collapsed && (
+            <span className="pointer-events-none absolute left-full z-[70] ml-3 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white opacity-0 shadow-lg transition group-hover:opacity-100">
+              {item.name}
+            </span>
+          )}
+        </button>
+
+        {!collapsed && isOpen && (
+          <div className="ml-5 mt-1 space-y-1 border-l border-slate-200 pl-3">
+            {item.children.map((child) => (
+              <SidebarLink
+                key={child.href}
+                item={child}
+                pathname={pathname}
+                collapsed={false}
+                onNavigate={handleNavigate}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderSection = (
+    title,
+    items,
+    isOpen,
+    setIsOpen,
+    sectionIcon
+  ) => {
+    const SectionIcon = sectionIcon;
+
+    const sectionActive = items.some((item) =>
+      isActivePath(pathname, item.href)
+    );
+
+    return (
+      <div className="space-y-1">
+        {!collapsed && (
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            className={`flex w-full items-center gap-3 px-3 py-2 text-[11px] font-bold uppercase tracking-wider transition ${
+              sectionActive
+                ? "text-red-600"
+                : "text-slate-400 hover:text-slate-600"
+            }`}
+          >
+            <SectionIcon size={15} />
+            <span className="flex-1 text-left">{title}</span>
+            <ChevronDown
+              size={14}
+              className={`transition-transform ${
+                isOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+        )}
+
+        {collapsed && (
+          <div className="my-2 border-t border-slate-200" />
+        )}
+
+        {isOpen && (
+          <div className="space-y-1">
+            {items.map((item) => (
+              <SidebarLink
+                key={item.href}
+                item={item}
+                pathname={pathname}
+                collapsed={collapsed}
+                onNavigate={handleNavigate}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <aside
+      className={`flex h-screen shrink-0 flex-col border-r border-slate-200 bg-white transition-all duration-300 ${
+        collapsed ? "w-20" : "w-64"
+      }`}
+    >
+      {/* Brand */}
+      <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-slate-100 px-4">
+        <Link
+          href="/admin"
+          onClick={handleNavigate}
+          className="flex min-w-0 items-center gap-2"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white shadow-md shadow-red-200">
+            <Store size={22} />
+          </div>
+
+          {!collapsed && (
+            <div className="min-w-0">
+              <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+                Styla<span className="text-red-600">.</span>
+              </h1>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                Super Admin
+              </p>
+            </div>
+          )}
+        </Link>
+
+        {/* Mobile close */}
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Close sidebar"
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 md:hidden"
+        >
+          <X size={19} />
+        </button>
+      </div>
+
+      {/* Collapse button - Desktop */}
+      <div
+        className={`hidden border-b border-slate-100 py-3 md:flex ${
+          collapsed ? "justify-center px-2" : "justify-end px-4"
+        }`}
       >
-        {/* LOGO */}
-
-        <div
-          className={`flex h-20 shrink-0 items-center border-b border-gray-100 ${
-            collapsed ? "md:justify-center px-4" : "justify-between px-5"
-          }`}
+        <button
+          type="button"
+          onClick={() => setCollapsed(!collapsed)}
+          aria-label={
+            collapsed ? "Expand sidebar" : "Collapse sidebar"
+          }
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
         >
-          <div className="md:hidden">
-            <h1 className="text-2xl font-bold text-red-600">Styla.</h1>
-            <p className="text-xs text-gray-400">Super Admin</p>
-          </div>
+          {collapsed ? (
+            <ChevronRight size={17} />
+          ) : (
+            <ChevronLeft size={17} />
+          )}
+        </button>
+      </div>
 
-          <div className="hidden md:block">
-            {collapsed ? (
-              <span className="text-2xl font-bold text-red-600">S.</span>
-            ) : (
-              <>
-                <h1 className="text-2xl font-bold text-red-600">Styla.</h1>
-                <p className="text-xs text-gray-400">Super Admin</p>
-              </>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={closeMobile}
-            aria-label="Close sidebar"
-            className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 md:hidden"
-          >
-            <X size={21} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCollapsed((prev) => !prev)}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="hidden rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600 md:block"
-          >
-            {collapsed ? (
-              <ChevronRight size={19} />
-            ) : (
-              <ChevronLeft size={19} />
-            )}
-          </button>
-        </div>
-
-        {/* MAIN NAVIGATION */}
-
-        <div
-          className={`flex-1 overflow-y-auto py-6 ${
-            collapsed ? "md:px-3 px-4" : "px-4"
-          }`}
-        >
-          <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
+      {/* Navigation */}
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4 [scrollbar-width:thin]">
+        {!collapsed && (
+          <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Main Menu
           </p>
+        )}
 
-          <nav className="space-y-1">
-            {mainItems.slice(0, 2).map((item) => (
-              <NavLink
-                key={item.href}
-                item={item}
-                collapsed={collapsed}
-                pathname={pathname}
-                onNavigate={closeMobile}
-              />
-            ))}
-
-            <NavGroup
-              title="Catalog"
-              icon={PackageCheck}
-              items={catalogItems}
-              collapsed={collapsed}
-              setCollapsed={setCollapsed}
+        {mainMenu.map((item) =>
+          item.children ? (
+            renderGroup(item)
+          ) : (
+            <SidebarLink
+              key={item.href}
+              item={item}
               pathname={pathname}
-              onNavigate={closeMobile}
-            />
-
-            <NavGroup
-              title="Inventory"
-              icon={Boxes}
-              items={inventoryItems}
               collapsed={collapsed}
-              setCollapsed={setCollapsed}
-              pathname={pathname}
-              onNavigate={closeMobile}
+              onNavigate={handleNavigate}
             />
+          )
+        )}
 
-            {mainItems.slice(2).map((item) => (
-              <NavLink
-                key={item.href}
-                item={item}
-                collapsed={collapsed}
-                pathname={pathname}
-                onNavigate={closeMobile}
-              />
-            ))}
+        <div className="my-4 border-t border-slate-100" />
 
-            <NavGroup
-              title="Shipping"
-              icon={Truck}
-              items={shippingItems}
-              collapsed={collapsed}
-              setCollapsed={setCollapsed}
-              pathname={pathname}
-              onNavigate={closeMobile}
-            />
+        {renderSection(
+          "Settings",
+          settingsMenu,
+          settingsOpen,
+          setSettingsOpen,
+          Settings
+        )}
 
-            <NavGroup
-              title="Roles & Permissions"
-              icon={ShieldCheck}
-              items={accessItems}
-              collapsed={collapsed}
-              setCollapsed={setCollapsed}
-              pathname={pathname}
-              onNavigate={closeMobile}
-            />
-          </nav>
-        </div>
+        <div className="my-3 border-t border-slate-100" />
 
-        {/* BOTTOM NAVIGATION */}
+        {renderSection(
+          "Need Help",
+          helpMenu,
+          helpOpen,
+          setHelpOpen,
+          HelpCircle
+        )}
+      </nav>
 
+      {/* Footer */}
+      <div className="shrink-0 border-t border-slate-100 p-3">
         <div
-          className={`shrink-0 border-t border-gray-100 py-4 ${
-            collapsed ? "md:px-3 px-4" : "px-4"
+          className={`flex items-center gap-3 rounded-xl bg-slate-50 p-3 ${
+            collapsed ? "justify-center" : ""
           }`}
         >
-          {/* SETTINGS */}
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100 text-sm font-bold text-red-600">
+            SA
+          </div>
 
-          <button
-            type="button"
-            onClick={() => handleBottomToggle("settings")}
-            aria-expanded={!collapsed && settingsOpen}
-            className={`flex w-full items-center rounded-lg py-3 text-sm font-medium transition ${
-              collapsed ? "md:justify-center px-0" : "justify-between px-3"
-            } ${
-              settingsActive
-                ? "bg-red-50 text-red-600"
-                : "text-gray-500 hover:bg-red-50 hover:text-red-600"
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <Settings size={19} />
-              <span className="md:hidden">Settings</span>
-              <span className="hidden md:inline">
-                {!collapsed && "Settings"}
-              </span>
-            </span>
-
-            <ChevronDown
-              size={16}
-              className={`transition-transform ${
-                settingsOpen ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-
-          {!collapsed && settingsOpen && (
-            <div className="ml-5 mt-1 space-y-1 border-l border-gray-200 pl-3">
-              {settingsItems.map((item) => {
-                const Icon = item.icon;
-                const active = isRouteActive(pathname, item.href);
-
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={closeMobile}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium transition ${
-                      active
-                        ? "bg-red-50 text-red-600"
-                        : "text-gray-500 hover:bg-red-50 hover:text-red-600"
-                    }`}
-                  >
-                    <Icon size={15} />
-                    {item.name}
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-
-          {/* NEED HELP */}
-
-          <button
-            type="button"
-            onClick={() => handleBottomToggle("help")}
-            aria-expanded={!collapsed && helpOpen}
-            className={`mt-2 flex w-full items-center rounded-lg py-3 text-sm font-medium text-gray-500 transition hover:bg-red-50 hover:text-red-600 ${
-              collapsed ? "md:justify-center px-0" : "justify-between px-3"
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <Headset size={19} />
-              <span className="md:hidden">Need Help?</span>
-              <span className="hidden md:inline">
-                {!collapsed && "Need Help?"}
-              </span>
-            </span>
-
-            <ChevronDown
-              size={16}
-              className={`transition-transform ${
-                helpOpen ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-
-          {!collapsed && helpOpen && (
-            <div className="ml-5 mt-1 space-y-1 border-l border-gray-200 pl-3">
-              {helpItems.map((item) => {
-                const Icon = item.icon;
-
-                return (
-                  <div
-                    key={item.name}
-                    className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium text-gray-400"
-                  >
-                    <Icon size={15} />
-                    {item.name}
-                  </div>
-                );
-              })}
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold text-slate-800">
+                Super Admin
+              </p>
+              <p className="text-xs text-slate-400">
+                Platform Administrator
+              </p>
             </div>
           )}
         </div>
-      </aside>
-    </>
+      </div>
+    </aside>
   );
 }

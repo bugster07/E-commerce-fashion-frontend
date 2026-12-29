@@ -36,6 +36,7 @@ export default function SellerAccountProfilePage() {
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
 
@@ -44,37 +45,43 @@ export default function SellerAccountProfilePage() {
     setMessageType(type);
   };
 
+  // Load account profile
   useEffect(() => {
     let mounted = true;
 
     const loadProfile = async () => {
       try {
         const data = await apiRequest("accounts/profile/", {
+          method: "GET",
           authenticated: true,
         });
 
         if (!mounted) return;
 
         const roles = Array.isArray(data?.roles)
-          ? data.roles.map((role) => role.name).filter(Boolean)
+          ? data.roles
+              .map((role) =>
+                typeof role === "string" ? role : role?.name
+              )
+              .filter(Boolean)
           : [];
 
         setProfile({
-          first_name: data?.first_name || "",
-          last_name: data?.last_name || "",
-          email: data?.email || "",
-          phone: data?.phone || "",
+          first_name: data?.first_name ?? "",
+          last_name: data?.last_name ?? "",
+          email: data?.email ?? "",
+          phone: data?.phone ?? "",
           role: roles.length ? roles.join(", ") : "Seller",
         });
       } catch (error) {
         if (!mounted) return;
 
         showMessage(
-          error.status === 401
+          error?.status === 401
             ? "Your session has expired. Please log in again."
-            : error.status === 403
+            : error?.status === 403
               ? "You do not have permission to view this profile."
-              : error.message || "Unable to load your profile.",
+              : error?.message || "Unable to load your profile.",
           "error"
         );
       } finally {
@@ -94,26 +101,34 @@ export default function SellerAccountProfilePage() {
   }, []);
 
   const updateProfile = (key, value) => {
-    setProfile((prev) => ({ ...prev, [key]: value }));
+    setProfile((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
   };
 
   const updatePassword = (key, value) => {
-    setPasswords((prev) => ({ ...prev, [key]: value }));
+    setPasswords((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
   };
 
-  const handleAvatar = (e) => {
-    const file = e.target.files?.[0];
+  // Local avatar preview only
+  const handleAvatar = (event) => {
+    const file = event.target.files?.[0];
+
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      showMessage("Please choose a valid image.", "error");
-      e.target.value = "";
+      showMessage("Please choose a valid image file.", "error");
+      event.target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
       showMessage("Image size must be less than 5 MB.", "error");
-      e.target.value = "";
+      event.target.value = "";
       return;
     }
 
@@ -122,20 +137,26 @@ export default function SellerAccountProfilePage() {
     }
 
     const previewUrl = URL.createObjectURL(file);
+
     avatarUrlRef.current = previewUrl;
     setAvatar(previewUrl);
 
     showMessage(
-      "Avatar preview updated. Profile picture upload is not available in the current API.",
+      "Image preview updated. Profile picture upload is not available yet.",
       "info"
     );
   };
 
-  const saveProfile = async (e) => {
-    e.preventDefault();
+  // Update account profile
+  const saveProfile = async (event) => {
+    event.preventDefault();
     setMessage("");
 
-    if (!profile.first_name.trim()) {
+    const firstName = profile.first_name.trim();
+    const lastName = profile.last_name.trim();
+    const phone = profile.phone.trim();
+
+    if (!firstName) {
       showMessage("First name is required.", "error");
       return;
     }
@@ -144,9 +165,9 @@ export default function SellerAccountProfilePage() {
 
     try {
       const payload = {
-        first_name: profile.first_name.trim(),
-        last_name: profile.last_name.trim(),
-        phone: profile.phone.trim(),
+        first_name: firstName,
+        last_name: lastName,
+        phone,
       };
 
       const data = await apiRequest("accounts/profile/", {
@@ -157,15 +178,15 @@ export default function SellerAccountProfilePage() {
 
       setProfile((prev) => ({
         ...prev,
-        first_name: data?.first_name ?? payload.first_name,
-        last_name: data?.last_name ?? payload.last_name,
-        phone: data?.phone ?? payload.phone,
+        first_name: data?.first_name ?? firstName,
+        last_name: data?.last_name ?? lastName,
+        phone: data?.phone ?? phone,
       }));
 
-      showMessage("Your profile has been updated successfully.");
+      showMessage("Profile updated successfully.");
     } catch (error) {
       showMessage(
-        error.message || "Unable to update your profile.",
+        error?.message || "Unable to update your profile.",
         "error"
       );
     } finally {
@@ -173,9 +194,15 @@ export default function SellerAccountProfilePage() {
     }
   };
 
-  const changePassword = async (e) => {
-    e.preventDefault();
+  // Change account password
+  const changePassword = async (event) => {
+    event.preventDefault();
     setMessage("");
+
+    if (!passwords.current) {
+      showMessage("Please enter your current password.", "error");
+      return;
+    }
 
     if (passwords.new.length < 8) {
       showMessage(
@@ -193,8 +220,11 @@ export default function SellerAccountProfilePage() {
       return;
     }
 
-    if (!passwords.current) {
-      showMessage("Please enter your current password.", "error");
+    if (passwords.current === passwords.new) {
+      showMessage(
+        "New password must be different from your current password.",
+        "error"
+      );
       return;
     }
 
@@ -217,12 +247,12 @@ export default function SellerAccountProfilePage() {
         confirm: "",
       });
 
-      showMessage(
-        "Password changed successfully. Please log in again if your session has expired."
-      );
+      setShowPassword(false);
+
+      showMessage("Password changed successfully.");
     } catch (error) {
       showMessage(
-        error.message || "Unable to change your password.",
+        error?.message || "Unable to change your password.",
         "error"
       );
     } finally {
@@ -235,6 +265,7 @@ export default function SellerAccountProfilePage() {
 
   return (
     <div className="space-y-7">
+      {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-gray-900">
           Account Profile
@@ -244,8 +275,10 @@ export default function SellerAccountProfilePage() {
         </p>
       </div>
 
+      {/* Feedback */}
       {message && (
         <div
+          role="alert"
           className={`rounded-lg border px-4 py-3 text-sm ${
             messageType === "error"
               ? "border-red-200 bg-red-50 text-red-700"
@@ -264,7 +297,7 @@ export default function SellerAccountProfilePage() {
         </div>
       ) : (
         <>
-          {/* Profile Information */}
+          {/* Personal Information */}
           <form
             onSubmit={saveProfile}
             className="rounded-xl border border-gray-100 bg-white shadow-sm"
@@ -277,6 +310,7 @@ export default function SellerAccountProfilePage() {
             </div>
 
             <div className="p-5">
+              {/* Avatar */}
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                 <div className="relative h-20 w-20 shrink-0">
                   <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-red-50 text-2xl font-bold text-red-600">
@@ -295,7 +329,7 @@ export default function SellerAccountProfilePage() {
                     <Camera size={14} />
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/png,image/jpeg,image/webp"
                       onChange={handleAvatar}
                       className="hidden"
                     />
@@ -310,16 +344,18 @@ export default function SellerAccountProfilePage() {
                     {profile.role}
                   </p>
                   <p className="mt-1 text-xs text-gray-400">
-                    Avatar preview only. Upload is not supported by the current API.
+                    Profile picture upload is currently unavailable.
                   </p>
                 </div>
               </div>
 
+              {/* Fields */}
               <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
                   <label className="mb-2 block text-sm font-medium text-gray-700">
                     First Name
                   </label>
+
                   <div className="relative">
                     <User
                       size={17}
@@ -331,6 +367,7 @@ export default function SellerAccountProfilePage() {
                       onChange={(e) =>
                         updateProfile("first_name", e.target.value)
                       }
+                      autoComplete="given-name"
                       className="w-full rounded-lg border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-red-400"
                     />
                   </div>
@@ -340,11 +377,13 @@ export default function SellerAccountProfilePage() {
                   <label className="mb-2 block text-sm font-medium text-gray-700">
                     Last Name
                   </label>
+
                   <input
                     value={profile.last_name}
                     onChange={(e) =>
                       updateProfile("last_name", e.target.value)
                     }
+                    autoComplete="family-name"
                     className="w-full rounded-lg border border-gray-200 px-4 py-2.5 text-sm outline-none focus:border-red-400"
                   />
                 </div>
@@ -353,6 +392,7 @@ export default function SellerAccountProfilePage() {
                   <label className="mb-2 block text-sm font-medium text-gray-700">
                     Email Address
                   </label>
+
                   <div className="relative">
                     <Mail
                       size={17}
@@ -365,6 +405,7 @@ export default function SellerAccountProfilePage() {
                       className="w-full cursor-not-allowed rounded-lg border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-4 text-sm text-gray-500"
                     />
                   </div>
+
                   <p className="mt-1 text-xs text-gray-400">
                     Email cannot be changed from this page.
                   </p>
@@ -374,6 +415,7 @@ export default function SellerAccountProfilePage() {
                   <label className="mb-2 block text-sm font-medium text-gray-700">
                     Phone Number
                   </label>
+
                   <div className="relative">
                     <Phone
                       size={17}
@@ -385,6 +427,7 @@ export default function SellerAccountProfilePage() {
                       onChange={(e) =>
                         updateProfile("phone", e.target.value)
                       }
+                      autoComplete="tel"
                       className="w-full rounded-lg border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-red-400"
                     />
                   </div>
@@ -394,6 +437,7 @@ export default function SellerAccountProfilePage() {
                   <label className="mb-2 block text-sm font-medium text-gray-700">
                     Account Role
                   </label>
+
                   <input
                     disabled
                     value={profile.role}
@@ -415,7 +459,7 @@ export default function SellerAccountProfilePage() {
             </div>
           </form>
 
-          {/* Password */}
+          {/* Change Password */}
           <form
             onSubmit={changePassword}
             className="rounded-xl border border-gray-100 bg-white shadow-sm"

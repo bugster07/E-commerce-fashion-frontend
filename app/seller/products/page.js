@@ -20,139 +20,57 @@ import {
 
 import { apiRequest } from "../../../lib/api";
 
-// ---------------------------------------------
-// HELPERS
-// ---------------------------------------------
-
-const formatCurrency = (value) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(value) || 0);
+// ---------------- HELPERS ----------------
 
 const getList = (response) => {
   if (Array.isArray(response)) return response;
-
-  if (Array.isArray(response?.results)) {
-    return response.results;
-  }
-
-  if (Array.isArray(response?.data?.results)) {
-    return response.data.results;
-  }
-
-  if (Array.isArray(response?.data)) {
-    return response.data;
-  }
-
+  if (Array.isArray(response?.results)) return response.results;
+  if (Array.isArray(response?.data?.results)) return response.data.results;
+  if (Array.isArray(response?.data)) return response.data;
   return [];
 };
 
-const getCategoryName = (product) => {
-  if (product.category_name) return product.category_name;
+const formatCurrency = (value, currency = "INR") => {
+  if (value === null || value === undefined || value === "") return "—";
 
-  if (typeof product.category === "object") {
-    return (
-      product.category?.name ||
-      product.category?.title ||
-      "Uncategorized"
-    );
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+};
+
+const getStatus = (offer, stock) => {
+  const status = String(offer.status || "").toUpperCase();
+
+  if (offer.admin_suspended) return "Suspended";
+  if (offer.seller_disabled) return "Deactivated";
+
+  if (status === "PENDING_REVIEW") return "Pending Review";
+  if (status === "REJECTED") return "Rejected";
+  if (status === "WITHDRAWN") return "Withdrawn";
+  if (status === "DRAFT") return "Draft";
+
+  if (status === "APPROVED") {
+    if (stock === 0) return "Out of Stock";
+    return "Active";
   }
 
-  return "Uncategorized";
+  return status || "Unknown";
 };
 
-const getPrice = (product) => {
-  const pricing = product.pricing || {};
-
-  return (
-    Number(pricing.final_price) ||
-    Number(pricing.selling_price) ||
-    Number(pricing.price) ||
-    Number(product.selling_price) ||
-    Number(product.price) ||
-    0
-  );
-};
-
-const getImage = (product) => {
-  const primary = product.primary_image;
-
-  if (typeof primary === "string") return primary;
-
-  if (primary?.image) return primary.image;
-
-  if (product.images?.length) {
-    const firstImage = product.images[0];
-
-    return typeof firstImage === "string"
-      ? firstImage
-      : firstImage?.image || null;
-  }
-
-  return null;
-};
-
-const getStock = (product, inventoryMap) => {
-  const inventory = inventoryMap[product.id];
-
-  if (inventory) {
-    return Number(
-      inventory.available_quantity ?? inventory.quantity ?? 0
-    );
-  }
-
-  // Fallback only if product response itself contains stock.
-  if (product.stock !== undefined && product.stock !== null) {
-    return Number(product.stock);
-  }
-
-  if (
-    product.stock_quantity !== undefined &&
-    product.stock_quantity !== null
-  ) {
-    return Number(product.stock_quantity);
-  }
-
-  return null;
-};
-
-const getStatus = (product, stock) => {
-  if (product.is_active === false) return "Draft";
-
-  if (stock === 0) return "Out of Stock";
-
-  return "Active";
-};
-
-const normalizeProduct = (product, inventoryMap) => {
-  const stock = getStock(product, inventoryMap);
-
-  return {
-    ...product,
-    id: product.id,
-    name: product.name || "Untitled Product",
-    sku: product.sku || "—",
-    category: getCategoryName(product),
-    price: getPrice(product),
-    stock,
-    status: getStatus(product, stock),
-    sales: Number(product.sales_count || product.total_sales || 0),
-    image: getImage(product),
-    initials: (product.name || "P").slice(0, 2).toUpperCase(),
-  };
-};
-
-// ---------------------------------------------
-// STATUS BADGE
-// ---------------------------------------------
+// ---------------- STATUS BADGE ----------------
 
 function StatusBadge({ status }) {
   const styles = {
     Active: "bg-green-50 text-green-600",
     Draft: "bg-gray-100 text-gray-600",
     "Out of Stock": "bg-red-50 text-red-600",
+    "Pending Review": "bg-amber-50 text-amber-700",
+    Rejected: "bg-red-50 text-red-600",
+    Withdrawn: "bg-gray-100 text-gray-600",
+    Suspended: "bg-red-50 text-red-600",
+    Deactivated: "bg-gray-100 text-gray-600",
   };
 
   return (
@@ -166,13 +84,10 @@ function StatusBadge({ status }) {
   );
 }
 
-// ---------------------------------------------
-// MAIN PAGE
-// ---------------------------------------------
+// ---------------- MAIN PAGE ----------------
 
 export default function SellerProductsPage() {
   const [products, setProducts] = useState([]);
-  const [inventoryMap, setInventoryMap] = useState({});
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -182,12 +97,11 @@ export default function SellerProductsPage() {
 
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
+
   const [error, setError] = useState("");
   const [inventoryWarning, setInventoryWarning] = useState("");
 
-  // ---------------------------------------------
-  // FETCH PRODUCTS AND INVENTORY
-  // ---------------------------------------------
+  // ---------------- FETCH PRODUCTS ----------------
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
@@ -195,68 +109,162 @@ export default function SellerProductsPage() {
     setInventoryWarning("");
 
     try {
-      // Products API
-      const productResponse = await apiRequest(
-        "catalog/products/?page_size=100",
-        {
+      const [offerResponse, inventoryResponse] = await Promise.all([
+        apiRequest("vendor/offers/?page_size=100", {
           method: "GET",
           authenticated: true,
+        }),
+
+        apiRequest("vendor/inventory/?page_size=100", {
+          method: "GET",
+          authenticated: true,
+        }).catch((err) => {
+          console.error("Inventory API error:", err);
+
+          setInventoryWarning(
+            "Inventory data is currently unavailable."
+          );
+
+          return [];
+        }),
+      ]);
+
+      const offers = getList(offerResponse);
+      const inventory = getList(inventoryResponse);
+
+      // Aggregate stock from all seller warehouses.
+      const inventoryMap = {};
+
+      inventory.forEach((item) => {
+        if (!item.offer_id) return;
+
+        if (!inventoryMap[item.offer_id]) {
+          inventoryMap[item.offer_id] = {
+            quantity: 0,
+            available_quantity: 0,
+            records: 0,
+          };
         }
-      );
 
-      const productList = getList(productResponse);
-
-      if (!Array.isArray(productList)) {
-        throw new Error("Invalid products response received.");
-      }
-
-      // Inventory API is separate from catalog products.
-      let nextInventoryMap = {};
-
-      try {
-        const inventoryResponse = await apiRequest(
-          "inventory/?page_size=100",
-          {
-            method: "GET",
-            authenticated: true,
-          }
+        inventoryMap[item.offer_id].quantity += Number(
+          item.quantity || 0
         );
 
-        const inventoryList = getList(inventoryResponse);
-
-        inventoryList.forEach((item) => {
-          if (item.product) {
-            const productId =
-              typeof item.product === "object"
-                ? item.product.id
-                : item.product;
-
-            if (productId) {
-              nextInventoryMap[productId] = item;
-            }
-          }
-        });
-      } catch (inventoryError) {
-        console.error("Inventory fetch failed:", inventoryError);
-
-        setInventoryWarning(
-          "Inventory information is currently unavailable. Product stock may not be displayed."
+        inventoryMap[item.offer_id].available_quantity += Number(
+          item.available_quantity || 0
         );
-      }
 
-      setInventoryMap(nextInventoryMap);
+        inventoryMap[item.offer_id].records += 1;
+      });
 
-      setProducts(
-        productList.map((product) =>
-          normalizeProduct(product, nextInventoryMap)
-        )
+      // Fetch documented master product and offer pricing.
+      const hydratedOffers = await Promise.all(
+        offers.map(async (offer) => {
+          const [masterResult, priceResult] = await Promise.allSettled([
+            apiRequest(
+              `vendor/offers/masters/${offer.product_id}/`,
+              {
+                method: "GET",
+                authenticated: true,
+              }
+            ),
+
+            apiRequest(
+              `vendor/offers/${offer.offer_id}/prices/?currency=INR`,
+              {
+                method: "GET",
+                authenticated: true,
+              }
+            ),
+          ]);
+
+          const master =
+            masterResult.status === "fulfilled"
+              ? masterResult.value
+              : null;
+
+          if (masterResult.status === "rejected") {
+            console.error(
+              "Master product details failed:",
+              offer.product_id,
+              masterResult.reason
+            );
+          }
+
+          const prices =
+            priceResult.status === "fulfilled"
+              ? getList(priceResult.value)
+              : [];
+
+          if (priceResult.status === "rejected") {
+            console.error(
+              "Offer pricing failed:",
+              offer.offer_id,
+              priceResult.reason
+            );
+          }
+
+          const activePrice = prices.find(
+            (price) => price.is_active === true
+          );
+
+          const stockRecord = inventoryMap[offer.offer_id];
+
+          const stock = stockRecord
+            ? stockRecord.available_quantity
+            : null;
+
+          return {
+            id: offer.offer_id,
+            offer_id: offer.offer_id,
+            product_id: offer.product_id,
+            variant_id: offer.variant_id,
+
+            name: master?.name || "Catalog product",
+
+            sku: offer.seller_sku || "—",
+
+            // Category name is not included in MasterProductDetail.
+            category: "—",
+
+            price: activePrice
+              ? Number(activePrice.selling_price)
+              : null,
+
+            currency: activePrice?.currency || "INR",
+
+            mrp: activePrice
+              ? Number(activePrice.mrp)
+              : null,
+
+            stock,
+
+            // Sales count is not exposed by the offer summary.
+            sales: null,
+
+            image: null,
+
+            status: getStatus(offer, stock),
+
+            seller_disabled: offer.seller_disabled,
+            admin_suspended: offer.admin_suspended,
+
+            offer_status: offer.status,
+
+            available_actions: offer.available_actions || [],
+          };
+        })
       );
+
+      setProducts(hydratedOffers);
     } catch (err) {
       console.error("Products fetch error:", err);
 
       setError(
         err.message || "Unable to load products. Please try again."
       );
+
+      setProducts([]);
     } finally {
       setLoading(false);
     }
@@ -266,33 +274,30 @@ export default function SellerProductsPage() {
     fetchProducts();
   }, [fetchProducts]);
 
-  // ---------------------------------------------
-  // DYNAMIC CATEGORIES
-  // ---------------------------------------------
+  // ---------------- CATEGORIES ----------------
 
   const categories = useMemo(() => {
-    const uniqueCategories = [
+    const unique = [
       ...new Set(
         products
           .map((product) => product.category)
-          .filter(Boolean)
+          .filter((item) => item && item !== "—")
       ),
     ];
 
-    return ["All", ...uniqueCategories];
+    return ["All", ...unique];
   }, [products]);
 
-  // ---------------------------------------------
-  // SEARCH AND FILTER
-  // ---------------------------------------------
+  // ---------------- FILTERS ----------------
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
-      const searchValue = search.toLowerCase().trim();
+      const term = search.toLowerCase().trim();
 
       const matchesSearch =
-        product.name.toLowerCase().includes(searchValue) ||
-        product.sku.toLowerCase().includes(searchValue);
+        product.name.toLowerCase().includes(term) ||
+        product.sku.toLowerCase().includes(term) ||
+        product.id.toLowerCase().includes(term);
 
       const matchesCategory =
         category === "All" || product.category === category;
@@ -308,9 +313,7 @@ export default function SellerProductsPage() {
     });
   }, [products, search, category, status]);
 
-  // ---------------------------------------------
-  // STATISTICS
-  // ---------------------------------------------
+  // ---------------- STATISTICS ----------------
 
   const stats = [
     {
@@ -339,52 +342,39 @@ export default function SellerProductsPage() {
     },
   ];
 
-  // ---------------------------------------------
-  // DELETE PRODUCT
-  // ---------------------------------------------
+  // ---------------- DEACTIVATE OFFER ----------------
 
   const handleDelete = async () => {
-    if (!deleteProduct?.id || deleting) return;
+    if (!deleteProduct?.offer_id || deleting) return;
 
     try {
       setDeleting(true);
       setError("");
 
       await apiRequest(
-        `catalog/products/${deleteProduct.id}/`,
+        `vendor/offers/${deleteProduct.offer_id}/deactivate/`,
         {
-          method: "DELETE",
+          method: "POST",
           authenticated: true,
+          body: {},
         }
       );
 
-      setProducts((current) =>
-        current.filter(
-          (product) => product.id !== deleteProduct.id
-        )
-      );
-
-      setInventoryMap((current) => {
-        const updated = { ...current };
-        delete updated[deleteProduct.id];
-        return updated;
-      });
-
       setDeleteProduct(null);
+
+      await fetchProducts();
     } catch (err) {
-      console.error("Product delete error:", err);
+      console.error("Offer deactivation error:", err);
 
       setError(
-        err.message || "Unable to delete product."
+        err.message || "Unable to deactivate this offer."
       );
     } finally {
       setDeleting(false);
     }
   };
 
-  // ---------------------------------------------
-  // UI
-  // ---------------------------------------------
+  // ---------------- UI ----------------
 
   return (
     <div className="space-y-7">
@@ -407,6 +397,7 @@ export default function SellerProductsPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+
           <button
             type="button"
             onClick={fetchProducts}
@@ -427,10 +418,11 @@ export default function SellerProductsPage() {
             <Plus size={17} />
             Add New Product
           </Link>
+
         </div>
       </div>
 
-      {/* ERROR MESSAGE */}
+      {/* ERROR */}
 
       {error && (
         <div className="flex flex-col gap-3 rounded-xl border border-red-100 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -516,7 +508,7 @@ export default function SellerProductsPage() {
               />
             </div>
 
-            {/* CATEGORY FILTER */}
+            {/* CATEGORY */}
 
             <div className="relative">
               <select
@@ -537,7 +529,7 @@ export default function SellerProductsPage() {
               />
             </div>
 
-            {/* STATUS FILTER */}
+            {/* STATUS */}
 
             <div className="relative">
               <select
@@ -548,7 +540,11 @@ export default function SellerProductsPage() {
                 <option value="All">All Status</option>
                 <option value="Active">Active</option>
                 <option value="Draft">Draft</option>
+                <option value="Pending Review">Pending Review</option>
+                <option value="Rejected">Rejected</option>
                 <option value="Out of Stock">Out of Stock</option>
+                <option value="Deactivated">Deactivated</option>
+                <option value="Suspended">Suspended</option>
               </select>
 
               <ChevronDown
@@ -556,6 +552,7 @@ export default function SellerProductsPage() {
                 className="pointer-events-none absolute right-3 top-3 text-gray-400"
               />
             </div>
+
           </div>
         </div>
 
@@ -579,8 +576,6 @@ export default function SellerProductsPage() {
 
             <tbody className="divide-y divide-gray-100">
 
-              {/* LOADING */}
-
               {loading ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-16 text-center">
@@ -594,36 +589,33 @@ export default function SellerProductsPage() {
                     </p>
                   </td>
                 </tr>
-
               ) : filteredProducts.length > 0 ? (
-
-                /* PRODUCTS */
 
                 filteredProducts.map((product) => (
                   <tr
-                    key={product.id}
+                    key={product.offer_id}
                     className="text-xs text-gray-600 transition hover:bg-gray-50"
                   >
+
                     {/* PRODUCT */}
 
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
 
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-red-50 text-xs font-extrabold text-red-600">
-                          {product.image ? (
-                            <img
-                              src={product.image}
-                              alt={product.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            product.initials || <ImageIcon size={17} />
-                          )}
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-red-50 text-red-600">
+                          <ImageIcon size={17} />
                         </div>
 
-                        <span className="font-bold text-gray-800">
-                          {product.name}
-                        </span>
+                        <div>
+                          <span className="font-bold text-gray-800">
+                            {product.name}
+                          </span>
+
+                          <p className="mt-1 text-[10px] text-gray-400">
+                            Offer: {product.offer_id.slice(0, 8)}
+                          </p>
+                        </div>
+
                       </div>
                     </td>
 
@@ -642,7 +634,7 @@ export default function SellerProductsPage() {
                     {/* PRICE */}
 
                     <td className="px-5 py-4 font-bold text-gray-800">
-                      {formatCurrency(product.price)}
+                      {formatCurrency(product.price, product.currency)}
                     </td>
 
                     {/* STOCK */}
@@ -655,16 +647,14 @@ export default function SellerProductsPage() {
                             : "text-gray-700"
                         }`}
                       >
-                        {product.stock === null
-                          ? "—"
-                          : product.stock}
+                        {product.stock === null ? "—" : product.stock}
                       </span>
                     </td>
 
                     {/* SALES */}
 
                     <td className="px-5 py-4">
-                      {product.sales}
+                      —
                     </td>
 
                     {/* STATUS */}
@@ -679,8 +669,8 @@ export default function SellerProductsPage() {
                       <div className="flex items-center gap-2">
 
                         <Link
-                          href={`/seller/products/${product.id}`}
-                          title="Edit product"
+                          href={`/seller/products/${product.offer_id}`}
+                          title="View offer"
                           className="rounded-lg border border-gray-200 p-2 text-gray-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
                         >
                           <Pencil size={14} />
@@ -688,21 +678,25 @@ export default function SellerProductsPage() {
 
                         <button
                           type="button"
-                          title="Delete product"
+                          title="Deactivate offer"
+                          disabled={
+                            product.offer_status !== "APPROVED" ||
+                            product.seller_disabled ||
+                            product.admin_suspended
+                          }
                           onClick={() => setDeleteProduct(product)}
-                          className="rounded-lg border border-gray-200 p-2 text-gray-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                          className="rounded-lg border border-gray-200 p-2 text-gray-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30"
                         >
                           <Trash2 size={14} />
                         </button>
 
                       </div>
                     </td>
+
                   </tr>
                 ))
 
               ) : (
-
-                /* EMPTY STATE */
 
                 <tr>
                   <td colSpan={8} className="px-5 py-16 text-center">
@@ -718,9 +712,7 @@ export default function SellerProductsPage() {
                     </p>
 
                     <p className="mt-1 text-xs text-gray-400">
-                      {error
-                        ? "Please check your API connection and try again."
-                        : "Try changing your search or filters, or add a new product."}
+                      Try changing your search or filters, or add a new product.
                     </p>
 
                     {!error && (
@@ -734,17 +726,20 @@ export default function SellerProductsPage() {
                     )}
                   </td>
                 </tr>
+
               )}
 
             </tbody>
           </table>
         </div>
+
       </div>
 
-      {/* DELETE CONFIRMATION MODAL */}
+      {/* DEACTIVATE MODAL */}
 
       {deleteProduct && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4">
+
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
 
             <div className="flex items-center justify-between">
@@ -757,22 +752,25 @@ export default function SellerProductsPage() {
                 onClick={() => setDeleteProduct(null)}
                 disabled={deleting}
                 className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
-                aria-label="Close modal"
               >
                 <X size={19} />
               </button>
             </div>
 
             <h3 className="mt-5 text-lg font-bold text-gray-900">
-              Delete Product?
+              Deactivate Offer?
             </h3>
 
             <p className="mt-2 text-sm leading-6 text-gray-500">
-              Are you sure you want to delete{" "}
+              Are you sure you want to deactivate{" "}
               <span className="font-bold text-gray-800">
                 {deleteProduct.name}
               </span>
-              ? This action cannot be undone.
+              ?
+            </p>
+
+            <p className="mt-2 text-xs text-gray-400">
+              This deactivates your seller offer, not the shared master product.
             </p>
 
             <div className="mt-6 flex gap-3">
@@ -792,10 +790,11 @@ export default function SellerProductsPage() {
                 disabled={deleting}
                 className="flex-1 rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {deleting ? "Deleting..." : "Delete Product"}
+                {deleting ? "Deactivating..." : "Deactivate Offer"}
               </button>
 
             </div>
+
           </div>
         </div>
       )}

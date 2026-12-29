@@ -539,11 +539,11 @@ export default function PayoutsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">
-            Payouts Management
+            Marketplace Payments
           </h1>
 
           <p className="mt-1 text-sm text-gray-500">
-            Monitor marketplace payment transactions and reconciliation.
+            Monitor customer payment transactions and reconciliation. This page does not represent seller payouts.
           </p>
         </div>
 

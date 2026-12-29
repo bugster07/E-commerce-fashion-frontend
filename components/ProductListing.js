@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -6,6 +5,30 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { PRODUCTS, CATS } from "../lib/data";
+import { apiRequest } from "../lib/api";
+
+// Off by default: turn on only after detail, cart and wishlist use the API.
+const LIVE = process.env.NEXT_PUBLIC_LIVE_CATALOG === "true";
+
+async function fetchCatalog() {
+  const all = [];
+  for (let page = 1; page <= 10; page += 1) {
+    const data = await apiRequest(
+      `catalog/marketplace/products/?currency=INR&page=${page}&page_size=50`,
+      { authenticated: false }
+    );
+    all.push(...data.results);
+    if (!data.results.length || all.length >= data.total_count) break;
+  }
+  return all.map((p) => ({
+    id: p.id,
+    name: p.name,
+    brand: p.brand_name,
+    cat: p.category_name,
+    price: Number(p.price_summary?.min_price || 0),
+    image: p.primary_image_url,
+  }));
+}
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 
@@ -142,9 +165,24 @@ export default function ProductListing() {
   const [recentSearches, setRecentSearches] = useState([]);
   const [searchHistoryLoaded, setSearchHistoryLoaded] = useState(false);
 
+  const [products, setProducts] = useState(LIVE ? [] : PRODUCTS);
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(LIVE);
+  const categories = LIVE
+    ? ["All", ...new Set(products.map((p) => p.cat).filter(Boolean))]
+    : CATS;
+
+  useEffect(() => {
+    if (!LIVE) return;
+    fetchCatalog()
+      .then(setProducts)
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false));
+  }, []);
+
   const maximumAvailablePrice = Math.max(
     0,
-    ...PRODUCTS.map((product) => Number(product.price) || 0)
+    ...products.map((product) => Number(product.price) || 0)
   );
 
   // LOAD SAVED DATA
@@ -218,10 +256,10 @@ export default function ProductListing() {
     () =>
       [
         ...new Set(
-          PRODUCTS.map((product) => product.brand).filter(Boolean)
+          products.map((product) => product.brand).filter(Boolean)
         ),
       ].sort(),
-    []
+    [products]
   );
 
   // SEARCH SUGGESTIONS
@@ -230,12 +268,12 @@ export default function ProductListing() {
 
     if (!term) return [];
 
-    return PRODUCTS.filter((product) =>
+    return products.filter((product) =>
       `${product.name || ""} ${product.brand || ""} ${product.cat || ""}`
         .toLowerCase()
         .includes(term)
     ).slice(0, 6);
-  }, [search]);
+  }, [search, products]);
 
   // POPULAR SEARCHES
   const popularSearches = useMemo(() => {
@@ -284,7 +322,7 @@ export default function ProductListing() {
 
   // FILTER AND SORT PRODUCTS
   const filteredProducts = useMemo(() => {
-    let result = PRODUCTS.filter((product) => {
+    let result = products.filter((product) => {
       const matchesCategory =
         category === "All" || product.cat === category;
 
@@ -326,10 +364,15 @@ export default function ProductListing() {
     }
 
     return result;
-  }, [category, search, selectedBrands, maxPrice, sort]);
+  }, [category, search, selectedBrands, maxPrice, sort, products]);
 
   // WISHLIST
   const toggleWish = (id) => {
+    // Cart and wishlist still use demo IDs.
+    if (LIVE) {
+      setMessage("This action is not available yet.");
+      return;
+    }
     setWish((current) => {
       const updated = current.includes(id)
         ? current.filter((item) => item !== id)
@@ -346,6 +389,11 @@ export default function ProductListing() {
 
   // ADD TO BAG
   const addToBag = (id) => {
+    // Cart and wishlist still use demo IDs.
+    if (LIVE) {
+      setMessage("This action is not available yet.");
+      return;
+    }
     setBag((current) => {
       const updated = {
         ...current,
@@ -426,7 +474,7 @@ export default function ProductListing() {
         </h3>
 
         <div className="space-y-3">
-          {CATS.map((cat) => (
+          {categories.map((cat) => (
             <button
               key={cat}
               type="button"
@@ -805,7 +853,11 @@ export default function ProductListing() {
 
             {/* PRODUCT GRID */}
             <section>
-              {filteredProducts.length > 0 ? (
+              {loading || loadError ? (
+                <p className="py-24 text-center text-sm text-gray-500 dark:text-gray-400">
+                  {loadError || "Loading products..."}
+                </p>
+              ) : filteredProducts.length > 0 ? (
                 <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-3 xl:grid-cols-4 xl:gap-x-6">
                   {filteredProducts.map((product) => (
                     <ProductCard
