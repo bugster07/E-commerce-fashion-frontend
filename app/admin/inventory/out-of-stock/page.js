@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -16,6 +15,8 @@ import {
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
+const PAGE_SIZE = 100;
+
 const extractResults = (data) =>
   Array.isArray(data) ? data : data?.results || [];
 
@@ -25,41 +26,81 @@ const getErrorMessage = (error) =>
 export default function OutOfStockPage() {
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
   const [selected, setSelected] = useState(null);
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("New Stock");
+  const [modalError, setModalError] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  // Debounce search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const fetchOutOfStock = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
-      const params = new URLSearchParams({
-        stock_status: "OUT_OF_STOCK",
-        page_size: "100",
-        ordering: "updated_at",
-      });
+      const allItems = [];
+      let page = 1;
+      let totalCount = null;
 
-      if (search.trim()) {
-        params.set("search", search.trim());
+      while (true) {
+        const params = new URLSearchParams({
+          stock_status: "OUT_OF_STOCK",
+          page: String(page),
+          page_size: String(PAGE_SIZE),
+          ordering: "updated_at",
+        });
+
+        if (debouncedSearch) {
+          params.set("search", debouncedSearch);
+        }
+
+        const data = await apiRequest(
+          `/inventory/?${params.toString()}`,
+          {
+            method: "GET",
+            authenticated: true,
+          }
+        );
+
+        const results = extractResults(data);
+        allItems.push(...results);
+
+        if (typeof data?.count === "number") {
+          totalCount = data.count;
+        }
+
+        if (
+          results.length === 0 ||
+          results.length < PAGE_SIZE ||
+          (totalCount !== null && allItems.length >= totalCount)
+        ) {
+          break;
+        }
+
+        page += 1;
       }
 
-      const data = await apiRequest(
-        `/inventory/?${params.toString()}`
-      );
-
-      setItems(extractResults(data));
+      setItems(allItems);
     } catch (err) {
       setItems([]);
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [debouncedSearch]);
 
   useEffect(() => {
     fetchOutOfStock();
@@ -70,21 +111,30 @@ export default function OutOfStockPage() {
       count: items.length,
 
       available: items.reduce(
-        (sum, item) => sum + (item.available_quantity || 0),
+        (sum, item) => sum + Number(item.available_quantity || 0),
         0
       ),
 
       reserved: items.reduce(
-        (sum, item) => sum + (item.reserved_quantity || 0),
+        (sum, item) => sum + Number(item.reserved_quantity || 0),
         0
       ),
 
       reorder: items.reduce(
-        (sum, item) => sum + (item.low_stock_threshold || 0),
+        (sum, item) => sum + Number(item.low_stock_threshold || 0),
         0
       ),
     };
   }, [items]);
+
+  const closeModal = () => {
+    if (submitting) return;
+
+    setSelected(null);
+    setQuantity("");
+    setReason("New Stock");
+    setModalError("");
+  };
 
   const handleRestock = async (e) => {
     e.preventDefault();
@@ -92,33 +142,39 @@ export default function OutOfStockPage() {
     const amount = Number(quantity);
 
     if (!Number.isInteger(amount) || amount < 1) {
-      alert("Please enter a valid whole quantity.");
+      setModalError("Please enter a valid whole quantity greater than zero.");
+      return;
+    }
+
+    if (!selected?.id) {
+      setModalError("Inventory record not found. Please refresh the page.");
       return;
     }
 
     try {
       setSubmitting(true);
+      setModalError("");
 
-      await apiRequest(
-        `/inventory/${selected.id}/stock-in/`,
-        {
-          method: "POST",
-          body: {
-            quantity: amount,
-            movement_type: "STOCK_IN",
-            reason,
-          },
-        }
-      );
+      const movementType =
+        reason === "Customer Return" ? "RETURN" : "STOCK_IN";
+
+      await apiRequest(`/inventory/${selected.id}/stock-in/`, {
+        method: "POST",
+        authenticated: true,
+        body: {
+          quantity: amount,
+          movement_type: movementType,
+          reason,
+        },
+      });
 
       setSelected(null);
       setQuantity("");
+      setReason("New Stock");
 
       await fetchOutOfStock();
-
-      alert("Product restocked successfully.");
     } catch (err) {
-      alert(getErrorMessage(err));
+      setModalError(getErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -147,7 +203,7 @@ export default function OutOfStockPage() {
           </div>
 
           <span className="rounded-full bg-red-100 px-4 py-2 text-sm font-semibold text-red-700">
-            {stats.count} Products Unavailable
+            {loading ? "Loading..." : `${stats.count} Products Unavailable`}
           </span>
         </div>
       </div>
@@ -160,6 +216,7 @@ export default function OutOfStockPage() {
           </p>
           <p className="mt-1 text-sm text-red-600">{error}</p>
           <button
+            type="button"
             onClick={fetchOutOfStock}
             className="mt-2 text-sm font-semibold text-red-700 underline"
           >
@@ -194,14 +251,14 @@ export default function OutOfStockPage() {
             Out of Stock Products
           </p>
           <p className="mt-2 text-2xl font-bold text-red-600">
-            {stats.count}
+            {loading ? "—" : stats.count}
           </p>
         </div>
 
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <p className="text-sm text-gray-500">Available Units</p>
           <p className="mt-2 text-2xl font-bold text-gray-900">
-            {stats.available}
+            {loading ? "—" : stats.available}
           </p>
         </div>
 
@@ -210,7 +267,7 @@ export default function OutOfStockPage() {
             Total Reorder Threshold
           </p>
           <p className="mt-2 text-2xl font-bold text-gray-900">
-            {stats.reorder}
+            {loading ? "—" : stats.reorder}
           </p>
         </div>
       </div>
@@ -223,7 +280,9 @@ export default function OutOfStockPage() {
               Unavailable Products
             </h2>
             <p className="mt-1 text-xs text-gray-500">
-              {items.length} matching inventory records
+              {loading
+                ? "Loading records..."
+                : `${items.length} matching inventory records`}
             </p>
           </div>
 
@@ -237,14 +296,17 @@ export default function OutOfStockPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search product or SKU..."
+                maxLength={100}
                 className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-red-400 sm:w-64"
               />
             </div>
 
             <button
+              type="button"
               onClick={fetchOutOfStock}
               disabled={loading}
               title="Refresh"
+              aria-label="Refresh out-of-stock products"
               className="rounded-xl border border-gray-200 px-3 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
             >
               <RefreshCw
@@ -272,7 +334,7 @@ export default function OutOfStockPage() {
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="px-5 py-14 text-center">
+                  <td colSpan={7} className="px-5 py-14 text-center">
                     <Loader2
                       size={28}
                       className="mx-auto animate-spin text-red-500"
@@ -282,93 +344,90 @@ export default function OutOfStockPage() {
                     </p>
                   </td>
                 </tr>
-              ) : (
-                <>
-                  {items.map((item) => {
-                    const product = item.product_detail || {};
-                    const variant = item.variant_detail || {};
+              ) : items.length > 0 ? (
+                items.map((item) => {
+                  const product = item.product_detail || {};
+                  const variant = item.variant_detail || {};
 
-                    return (
-                      <tr
-                        key={item.id}
-                        className="hover:bg-gray-50"
-                      >
-                        <td className="px-5 py-4">
-                          <p className="text-sm font-semibold text-gray-900">
-                            {product.name || product.title || "Product"}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500">
-                            {variant.sku || product.sku || "SKU unavailable"}
-                            {variant.name ? ` · ${variant.name}` : ""}
-                          </p>
-                        </td>
-
-                        <td className="px-5 py-4 text-sm font-bold text-red-600">
-                          {item.available_quantity ?? 0} units
-                        </td>
-
-                        <td className="px-5 py-4 text-sm text-gray-600">
-                          {item.reserved_quantity ?? 0}
-                        </td>
-
-                        <td className="px-5 py-4 text-sm text-gray-600">
-                          {item.quantity ?? 0}
-                        </td>
-
-                        <td className="px-5 py-4 text-sm text-gray-600">
-                          {item.low_stock_threshold ?? 0}
-                        </td>
-
-                        <td className="px-5 py-4">
-                          <span className="rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600">
-                            Out of Stock
-                          </span>
-                        </td>
-
-                        <td className="px-5 py-4">
-                          <div className="flex justify-end gap-2">
-                            <Link
-                              href={`/admin/inventory/${item.id}`}
-                              title="View details"
-                              className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-100"
-                            >
-                              <Eye size={16} />
-                            </Link>
-
-                            <button
-                              onClick={() => {
-                                setSelected(item);
-                                setQuantity("");
-                                setReason("New Stock");
-                              }}
-                              title="Restock"
-                              className="rounded-lg bg-red-600 p-2 text-white hover:bg-red-700"
-                            >
-                              <Plus size={16} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-
-                  {items.length === 0 && (
-                    <tr>
-                      <td colSpan="7" className="px-5 py-12 text-center">
-                        <Package
-                          size={35}
-                          className="mx-auto text-gray-300"
-                        />
-                        <p className="mt-3 font-semibold text-gray-700">
-                          No out-of-stock products found
+                  return (
+                    <tr key={item.id} className="hover:bg-gray-50">
+                      <td className="px-5 py-4">
+                        <p className="text-sm font-semibold text-gray-900">
+                          {product.name || product.title || "Product"}
                         </p>
-                        <p className="mt-1 text-sm text-gray-400">
-                          There are no matching unavailable inventory records.
+                        <p className="mt-1 text-xs text-gray-500">
+                          {variant.sku || product.sku || "SKU unavailable"}
+                          {variant.name ? ` · ${variant.name}` : ""}
                         </p>
                       </td>
+
+                      <td className="px-5 py-4 text-sm font-bold text-red-600">
+                        {item.available_quantity ?? 0} units
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-gray-600">
+                        {item.reserved_quantity ?? 0}
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-gray-600">
+                        {item.quantity ?? 0}
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-gray-600">
+                        {item.low_stock_threshold ?? 0}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span className="rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600">
+                          Out of Stock
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex justify-end gap-2">
+                          <Link
+                            href={`/admin/inventory/${item.id}`}
+                            title="View details"
+                            aria-label={`View ${product.name || "product"} details`}
+                            className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-100"
+                          >
+                            <Eye size={16} />
+                          </Link>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelected(item);
+                              setQuantity("");
+                              setReason("New Stock");
+                              setModalError("");
+                            }}
+                            title="Restock"
+                            aria-label={`Restock ${product.name || "product"}`}
+                            className="rounded-lg bg-red-600 p-2 text-white hover:bg-red-700"
+                          >
+                            <Plus size={16} />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
-                  )}
-                </>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={7} className="px-5 py-12 text-center">
+                    <Package
+                      size={35}
+                      className="mx-auto text-gray-300"
+                    />
+                    <p className="mt-3 font-semibold text-gray-700">
+                      No out-of-stock products found
+                    </p>
+                    <p className="mt-1 text-sm text-gray-400">
+                      There are no matching unavailable inventory records.
+                    </p>
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>
@@ -388,15 +447,18 @@ export default function OutOfStockPage() {
                   Restock Product
                 </h3>
                 <p className="mt-1 text-xs text-gray-500">
-                  {(selected.product_detail || {}).name || "Selected product"}
+                  {selected.product_detail?.name ||
+                    selected.product_detail?.title ||
+                    "Selected product"}
                 </p>
               </div>
 
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => setSelected(null)}
-                className="text-gray-400 hover:text-gray-700"
+                onClick={closeModal}
+                aria-label="Close restock modal"
+                className="text-gray-400 hover:text-gray-700 disabled:opacity-50"
               >
                 <X size={20} />
               </button>
@@ -407,11 +469,21 @@ export default function OutOfStockPage() {
               <strong>{selected.available_quantity ?? 0}</strong> available units.
             </div>
 
+            {modalError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                {modalError}
+              </div>
+            )}
+
             <div>
-              <label className="mb-2 block text-sm font-semibold text-gray-700">
+              <label
+                htmlFor="restock-quantity"
+                className="mb-2 block text-sm font-semibold text-gray-700"
+              >
                 Quantity to Add
               </label>
               <input
+                id="restock-quantity"
                 type="number"
                 min="1"
                 step="1"
@@ -424,17 +496,21 @@ export default function OutOfStockPage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-gray-700">
+              <label
+                htmlFor="restock-reason"
+                className="mb-2 block text-sm font-semibold text-gray-700"
+              >
                 Reason
               </label>
               <select
+                id="restock-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
               >
-                <option>New Stock</option>
-                <option>Purchase Received</option>
-                <option>Customer Return</option>
+                <option value="New Stock">New Stock</option>
+                <option value="Purchase Received">Purchase Received</option>
+                <option value="Customer Return">Customer Return</option>
               </select>
             </div>
 
@@ -442,8 +518,8 @@ export default function OutOfStockPage() {
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => setSelected(null)}
-                className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700"
+                onClick={closeModal}
+                className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -456,7 +532,7 @@ export default function OutOfStockPage() {
                 {submitting && (
                   <Loader2 size={16} className="animate-spin" />
                 )}
-                Restock Product
+                {submitting ? "Restocking..." : "Restock Product"}
               </button>
             </div>
           </form>

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -10,13 +9,13 @@ import {
   Clock3,
   Truck,
   CheckCircle2,
-  XCircle,
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
-  IndianRupee,
   Loader2,
   RefreshCw,
+  Eye,
+  AlertCircle,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
@@ -46,9 +45,9 @@ const STATUS_LABELS = {
 const STATUS_STYLES = {
   PENDING: "bg-amber-50 text-amber-700",
   CONFIRMED: "bg-blue-50 text-blue-700",
-  PROCESSING: "bg-blue-50 text-blue-700",
+  PROCESSING: "bg-indigo-50 text-indigo-700",
   PACKED: "bg-purple-50 text-purple-700",
-  SHIPPED: "bg-indigo-50 text-indigo-700",
+  SHIPPED: "bg-sky-50 text-sky-700",
   DELIVERED: "bg-green-50 text-green-700",
   CANCELLED: "bg-red-50 text-red-700",
   EXPIRED: "bg-gray-100 text-gray-600",
@@ -72,15 +71,30 @@ const PAYMENT_STYLES = {
   REFUNDED: "bg-gray-100 text-gray-600",
 };
 
+const PAGE_SIZE = 20;
+const SEARCH_MAX_LENGTH = 50;
+
 const getErrorMessage = (error) =>
   error?.message || "Something went wrong. Please try again.";
+
+const getResponseData = (response) => response?.data ?? response;
+
+const getOrdersFromResponse = (response) => {
+  const data = getResponseData(response);
+
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.results)) return data.results;
+  if (Array.isArray(data?.items)) return data.items;
+
+  return [];
+};
 
 const formatDate = (value) => {
   if (!value) return "—";
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) return "—";
 
   return date.toLocaleDateString("en-IN", {
     day: "2-digit",
@@ -95,11 +109,11 @@ const formatAmount = (amount, currency = "INR") => {
   try {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
-      currency,
+      currency: currency || "INR",
       maximumFractionDigits: 2,
-    }).format(value);
+    }).format(Number.isFinite(value) ? value : 0);
   } catch {
-    return `${currency} ${value.toLocaleString("en-IN")}`;
+    return `${currency} ${Number.isFinite(value) ? value.toLocaleString("en-IN") : "0"}`;
   }
 };
 
@@ -108,11 +122,16 @@ function SummaryCard({ title, value, icon: Icon, color, description }) {
     <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium text-gray-500">{title}</p>
+
         <div className={`rounded-xl p-3 ${color}`}>
           <Icon size={21} />
         </div>
       </div>
-      <h2 className="mt-4 text-2xl font-bold text-gray-900">{value}</h2>
+
+      <h2 className="mt-4 text-2xl font-bold text-gray-900">
+        {value}
+      </h2>
+
       <p className="mt-1 text-xs text-gray-400">{description}</p>
     </div>
   );
@@ -120,7 +139,10 @@ function SummaryCard({ title, value, icon: Icon, color, description }) {
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
+
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+
   const [activeFilter, setActiveFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -132,8 +154,17 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const pageSize = 20;
+  // Debounce search input.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim());
+      setCurrentPage(1);
+    }, 400);
 
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  // Fetch orders from the documented admin orders endpoint.
   const fetchOrders = useCallback(async () => {
     try {
       setLoading(true);
@@ -141,12 +172,12 @@ export default function OrdersPage() {
 
       const params = new URLSearchParams({
         page: String(currentPage),
-        page_size: String(pageSize),
+        page_size: String(PAGE_SIZE),
         ordering: "-placed_at",
       });
 
-      if (search.trim()) {
-        params.set("search", search.trim());
+      if (search) {
+        params.set("search", search);
       }
 
       if (activeFilter) {
@@ -157,19 +188,29 @@ export default function OrdersPage() {
         params.set("payment_status", paymentFilter);
       }
 
-      const data = await apiRequest(
-        `/orders/admin/?${params.toString()}`
+      const response = await apiRequest(
+        `/orders/admin/?${params.toString()}`,
+        {
+          method: "GET",
+          authenticated: true,
+        }
       );
 
-      const results = Array.isArray(data)
-        ? data
-        : data?.results || [];
+      const data = getResponseData(response);
+      const results = getOrdersFromResponse(response);
 
       setOrders(results);
-      setTotalCount(data?.count ?? results.length);
+      setTotalCount(
+        Number.isFinite(Number(data?.count))
+          ? Number(data.count)
+          : results.length
+      );
+
       setHasNext(Boolean(data?.next));
       setHasPrevious(Boolean(data?.previous));
     } catch (err) {
+      console.error("Admin orders fetch error:", err);
+
       setOrders([]);
       setTotalCount(0);
       setHasNext(false);
@@ -184,6 +225,7 @@ export default function OrdersPage() {
     fetchOrders();
   }, [fetchOrders]);
 
+  // Summary cards intentionally describe the current page only.
   const stats = useMemo(() => {
     return [
       {
@@ -195,21 +237,21 @@ export default function OrdersPage() {
       },
       {
         title: "Pending Orders",
-        value: orders.filter((o) => o.status === "PENDING").length,
+        value: orders.filter((order) => order.status === "PENDING").length,
         icon: Clock3,
         color: "bg-amber-50 text-amber-600",
         description: "Current page only",
       },
       {
         title: "Shipped Orders",
-        value: orders.filter((o) => o.status === "SHIPPED").length,
+        value: orders.filter((order) => order.status === "SHIPPED").length,
         icon: Truck,
         color: "bg-purple-50 text-purple-600",
         description: "Current page only",
       },
       {
         title: "Delivered Orders",
-        value: orders.filter((o) => o.status === "DELIVERED").length,
+        value: orders.filter((order) => order.status === "DELIVERED").length,
         icon: CheckCircle2,
         color: "bg-green-50 text-green-600",
         description: "Current page only",
@@ -222,16 +264,23 @@ export default function OrdersPage() {
     setCurrentPage(1);
   };
 
+  const changePaymentFilter = (value) => {
+    setPaymentFilter(value);
+    setCurrentPage(1);
+  };
+
   const resetFilters = () => {
+    setSearchInput("");
     setSearch("");
     setActiveFilter("");
     setPaymentFilter("");
     setCurrentPage(1);
   };
 
+  // Export only the orders currently loaded on this page.
   const exportOrders = () => {
     if (!orders.length) {
-      alert("No orders available to export.");
+      window.alert("No orders available to export.");
       return;
     }
 
@@ -261,10 +310,7 @@ export default function OrdersPage() {
       order.status,
     ]);
 
-    const csv = [
-      headers,
-      ...rows,
-    ]
+    const csv = [headers, ...rows]
       .map((row) =>
         row
           .map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`)
@@ -281,10 +327,18 @@ export default function OrdersPage() {
 
     anchor.href = url;
     anchor.download = `orders-page-${currentPage}.csv`;
-    anchor.click();
 
-    URL.revokeObjectURL(url);
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+
+  const startRecord =
+    totalCount === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+
+  const endRecord = Math.min(currentPage * PAGE_SIZE, totalCount);
 
   return (
     <div className="space-y-7">
@@ -304,12 +358,12 @@ export default function OrdersPage() {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={fetchOrders}
             disabled={loading}
-            className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw
               size={17}
@@ -322,10 +376,10 @@ export default function OrdersPage() {
             type="button"
             onClick={exportOrders}
             disabled={loading || orders.length === 0}
-            className="flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download size={17} />
-            Export Orders
+            Export This Page
           </button>
         </div>
       </div>
@@ -333,16 +387,29 @@ export default function OrdersPage() {
       {/* Error */}
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3">
-          <p className="text-sm font-semibold text-red-700">
-            Unable to load orders
-          </p>
-          <p className="mt-1 text-sm text-red-600">{error}</p>
-          <button
-            onClick={fetchOrders}
-            className="mt-2 text-sm font-semibold text-red-700 underline"
-          >
-            Try again
-          </button>
+          <div className="flex items-start gap-2">
+            <AlertCircle
+              size={18}
+              className="mt-0.5 shrink-0 text-red-600"
+            />
+
+            <div>
+              <p className="text-sm font-semibold text-red-700">
+                Unable to load orders
+              </p>
+
+              <p className="mt-1 text-sm text-red-600">{error}</p>
+
+              <button
+                type="button"
+                onClick={fetchOrders}
+                disabled={loading}
+                className="mt-2 text-sm font-semibold text-red-700 underline disabled:opacity-50"
+              >
+                Try again
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -355,41 +422,49 @@ export default function OrdersPage() {
 
       {/* Orders Table */}
       <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+        {/* Filters */}
         <div className="border-b border-gray-100 p-5">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
             <div>
               <h2 className="text-lg font-bold text-gray-900">
                 All Orders
               </h2>
+
               <p className="mt-1 text-sm text-gray-500">
                 {totalCount} total orders found
               </p>
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row">
+              {/* Search */}
               <div className="relative">
                 <Search
                   size={18}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                 />
+
                 <input
                   type="text"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setCurrentPage(1);
+                  value={searchInput}
+                  maxLength={SEARCH_MAX_LENGTH}
+                  onChange={(event) => {
+                    setSearchInput(
+                      event.target.value.slice(0, SEARCH_MAX_LENGTH)
+                    );
                   }}
-                  placeholder="Search order number..."
+                  placeholder="Search orders..."
+                  aria-label="Search orders"
                   className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-100 sm:w-64"
                 />
               </div>
 
+              {/* Payment Filter */}
               <select
                 value={paymentFilter}
-                onChange={(e) => {
-                  setPaymentFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(event) =>
+                  changePaymentFilter(event.target.value)
+                }
+                aria-label="Filter by payment status"
                 className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-red-400"
               >
                 <option value="">All Payments</option>
@@ -421,6 +496,7 @@ export default function OrdersPage() {
                 key={filter.label}
                 type="button"
                 onClick={() => changeFilter(filter.value)}
+                aria-pressed={activeFilter === filter.value}
                 className={`shrink-0 rounded-lg px-4 py-2 text-sm font-medium transition ${
                   activeFilter === filter.value
                     ? "bg-red-600 text-white"
@@ -453,96 +529,103 @@ export default function OrdersPage() {
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="px-5 py-14 text-center">
+                  <td colSpan={7} className="px-5 py-14 text-center">
                     <Loader2
                       size={30}
                       className="mx-auto animate-spin text-red-500"
                     />
+
                     <p className="mt-3 text-sm text-gray-500">
                       Loading orders...
                     </p>
                   </td>
                 </tr>
+              ) : orders.length > 0 ? (
+                orders.map((order) => (
+                  <tr
+                    key={order.id}
+                    className="transition hover:bg-gray-50"
+                  >
+                    <td className="px-5 py-4 text-sm font-bold text-red-600">
+                      #{order.order_number || order.id}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <p className="text-sm font-semibold text-gray-900">
+                        {order.customer_email || "Email unavailable"}
+                      </p>
+
+                      <p className="mt-1 text-xs text-gray-400">
+                        Customer ID: {order.customer_id ?? "—"}
+                      </p>
+                    </td>
+
+                    <td className="px-5 py-4 text-sm text-gray-600">
+                      {formatDate(order.placed_at)}
+                    </td>
+
+                    <td className="px-5 py-4 text-sm font-bold text-gray-900">
+                      {formatAmount(
+                        order.grand_total,
+                        order.currency || "INR"
+                      )}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <span
+                        className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+                          PAYMENT_STYLES[order.payment_status] ||
+                          "bg-gray-100 text-gray-600"
+                        }`}
+                      >
+                        {PAYMENT_LABELS[order.payment_status] ||
+                          order.payment_status ||
+                          "Unknown"}
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <span
+                        className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+                          STATUS_STYLES[order.status] ||
+                          "bg-gray-100 text-gray-600"
+                        }`}
+                      >
+                        {STATUS_LABELS[order.status] ||
+                          order.status ||
+                          "Unknown"}
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-4 text-right">
+                      <Link
+                        href={`/admin/orders/${order.id}`}
+                        aria-label={`View order ${order.order_number || order.id}`}
+                        title="View order details"
+                        className="inline-flex rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Eye size={18} />
+                      </Link>
+                    </td>
+                  </tr>
+                ))
               ) : (
-                <>
-                  {orders.map((order) => (
-                    <tr
-                      key={order.id}
-                      className="transition hover:bg-gray-50"
-                    >
-                      <td className="px-5 py-4 text-sm font-bold text-red-600">
-                        #{order.order_number}
-                      </td>
+                <tr>
+                  <td colSpan={7} className="px-5 py-12 text-center">
+                    <ShoppingBag
+                      size={32}
+                      className="mx-auto mb-3 text-gray-300"
+                    />
 
-                      <td className="px-5 py-4">
-                        <p className="text-sm font-semibold text-gray-900">
-                          {order.customer_email}
-                        </p>
-                        <p className="mt-1 text-xs text-gray-400">
-                          Customer ID: {order.customer_id}
-                        </p>
-                      </td>
+                    <p className="font-semibold text-gray-700">
+                      No orders found
+                    </p>
 
-                      <td className="px-5 py-4 text-sm text-gray-600">
-                        {formatDate(order.placed_at)}
-                      </td>
-
-                      <td className="px-5 py-4 text-sm font-bold text-gray-900">
-                        {formatAmount(order.grand_total, order.currency)}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                            PAYMENT_STYLES[order.payment_status] ||
-                            "bg-gray-100 text-gray-600"
-                          }`}
-                        >
-                          {PAYMENT_LABELS[order.payment_status] ||
-                            order.payment_status}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                            STATUS_STYLES[order.status] ||
-                            "bg-gray-100 text-gray-600"
-                          }`}
-                        >
-                          {STATUS_LABELS[order.status] || order.status}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4 text-right">
-                        <Link
-                          href={`/admin/orders/${order.id}`}
-                          aria-label={`View order ${order.order_number}`}
-                          className="inline-flex rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
-                        >
-                          <IndianRupee size={18} />
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-
-                  {orders.length === 0 && (
-                    <tr>
-                      <td colSpan="7" className="px-5 py-12 text-center">
-                        <ShoppingBag
-                          size={32}
-                          className="mx-auto mb-3 text-gray-300"
-                        />
-                        <p className="font-semibold text-gray-700">
-                          No orders found
-                        </p>
-                        <p className="mt-1 text-sm text-gray-400">
-                          Try changing your search or filters.
-                        </p>
-                      </td>
-                    </tr>
-                  )}
-                </>
+                    <p className="mt-1 text-sm text-gray-400">
+                      Try changing your search or filters.
+                    </p>
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>
@@ -551,17 +634,17 @@ export default function OrdersPage() {
         {/* Pagination */}
         <div className="flex flex-col justify-between gap-3 border-t border-gray-100 px-5 py-4 sm:flex-row sm:items-center">
           <p className="text-sm text-gray-500">
-            Showing{" "}
-            {totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1}{" "}
-            to {Math.min(currentPage * pageSize, totalCount)} of{" "}
-            {totalCount} orders
+            Showing {startRecord} to {endRecord} of {totalCount} orders
           </p>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={!hasPrevious || loading}
-              onClick={() => setCurrentPage((page) => page - 1)}
+              onClick={() =>
+                setCurrentPage((page) => Math.max(1, page - 1))
+              }
+              aria-label="Previous page"
               className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft size={18} />
@@ -575,6 +658,7 @@ export default function OrdersPage() {
               type="button"
               disabled={!hasNext || loading}
               onClick={() => setCurrentPage((page) => page + 1)}
+              aria-label="Next page"
               className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronRight size={18} />

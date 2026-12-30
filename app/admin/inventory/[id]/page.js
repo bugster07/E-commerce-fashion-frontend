@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -9,7 +8,6 @@ import {
   Package,
   Boxes,
   Plus,
-  Minus,
   Clock,
   X,
   AlertTriangle,
@@ -27,16 +25,15 @@ const getErrorMessage = (error) =>
   error?.message || "Something went wrong. Please try again.";
 
 const getStatus = (item) => {
-  if (item?.is_out_of_stock || item?.stock_status === "OUT_OF_STOCK") {
+  if (!item) return "Unknown";
+  if (!item.is_active) return "Inactive";
+  if (!item.track_inventory) return "Untracked";
+  if (item.is_out_of_stock || item.stock_status === "OUT_OF_STOCK") {
     return "Out of Stock";
   }
-
-  if (item?.is_low_stock || item?.stock_status === "LOW_STOCK") {
+  if (item.is_low_stock || item.stock_status === "LOW_STOCK") {
     return "Low Stock";
   }
-
-  if (!item?.track_inventory) return "Untracked";
-
   return "In Stock";
 };
 
@@ -44,7 +41,6 @@ const formatDate = (value) => {
   if (!value) return "—";
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return value;
 
   return date.toLocaleString("en-IN", {
@@ -66,13 +62,20 @@ const movementLabels = {
   ORDER_FULFILLMENT: "Order Fulfillment",
 };
 
+const statusStyles = {
+  "In Stock": "bg-green-50 text-green-700",
+  "Low Stock": "bg-amber-50 text-amber-700",
+  "Out of Stock": "bg-red-50 text-red-600",
+  Inactive: "bg-gray-100 text-gray-600",
+  Untracked: "bg-blue-50 text-blue-700",
+};
+
 export default function InventoryDetailsPage() {
   const params = useParams();
   const id = String(params?.id || "");
 
   const [item, setItem] = useState(null);
   const [movements, setMovements] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -90,8 +93,17 @@ export default function InventoryDetailsPage() {
       setError("");
 
       const [inventoryData, movementData] = await Promise.all([
-        apiRequest(`/inventory/${id}/`),
-        apiRequest(`/inventory/${id}/movements/?page_size=100&ordering=-created_at`),
+        apiRequest(`/inventory/${id}/`, {
+          method: "GET",
+          authenticated: true,
+        }),
+        apiRequest(
+          `/inventory/${id}/movements/?page=1&page_size=100&ordering=-created_at`,
+          {
+            method: "GET",
+            authenticated: true,
+          }
+        ),
       ]);
 
       setItem(inventoryData);
@@ -109,6 +121,19 @@ export default function InventoryDetailsPage() {
     fetchDetails();
   }, [fetchDetails]);
 
+  const openAdjustment = () => {
+    setType("Stock In");
+    setReason("Purchase Received");
+    setQuantity("");
+    setShowAdjustment(true);
+  };
+
+  const closeAdjustment = () => {
+    if (submitting) return;
+    setShowAdjustment(false);
+    setQuantity("");
+  };
+
   const handleAdjustment = async (e) => {
     e.preventDefault();
 
@@ -116,12 +141,17 @@ export default function InventoryDetailsPage() {
 
     const amount = Number(quantity);
 
-    if (!Number.isInteger(amount) || amount < 1) {
+    if (!Number.isInteger(amount) || amount < 0) {
       alert("Please enter a valid whole quantity.");
       return;
     }
 
-    const available = item.available_quantity ?? 0;
+    if (type !== "Adjust Physical Count" && amount < 1) {
+      alert("Quantity must be at least 1.");
+      return;
+    }
+
+    const available = Number(item.available_quantity || 0);
 
     if (type === "Stock Out" && amount > available) {
       alert("Stock Out quantity cannot exceed available stock.");
@@ -135,12 +165,9 @@ export default function InventoryDetailsPage() {
       let payload;
 
       if (type === "Adjust Physical Count") {
-        const newQuantity = amount;
-
         endpoint = `/inventory/${id}/adjust-stock/`;
-
         payload = {
-          new_quantity: newQuantity,
+          new_quantity: amount,
           reason,
         };
       } else {
@@ -160,8 +187,8 @@ export default function InventoryDetailsPage() {
             reason === "Damaged Stock"
               ? "DAMAGE"
               : reason === "Order Fulfilled"
-              ? "ORDER_FULFILLMENT"
-              : "STOCK_OUT";
+                ? "ORDER_FULFILLMENT"
+                : "STOCK_OUT";
         }
 
         payload = {
@@ -173,6 +200,7 @@ export default function InventoryDetailsPage() {
 
       await apiRequest(endpoint, {
         method: "POST",
+        authenticated: true,
         body: payload,
       });
 
@@ -193,22 +221,13 @@ export default function InventoryDetailsPage() {
   const variant = item?.variant_detail || {};
 
   const status = getStatus(item);
-
   const available = item?.available_quantity ?? 0;
   const reserved = item?.reserved_quantity ?? 0;
-  const total = item?.quantity ?? available + reserved;
+  const total = item?.quantity ?? 0;
   const threshold = item?.low_stock_threshold ?? 0;
-
-  const statusStyles = {
-    "In Stock": "bg-green-50 text-green-700",
-    "Low Stock": "bg-amber-50 text-amber-700",
-    "Out of Stock": "bg-red-50 text-red-600",
-    Untracked: "bg-blue-50 text-blue-700",
-  };
 
   return (
     <div className="min-h-screen space-y-6 bg-gray-50 p-4 sm:p-6 lg:p-8">
-      {/* Header */}
       <div>
         <Link
           href="/admin/inventory"
@@ -229,13 +248,8 @@ export default function InventoryDetailsPage() {
           </div>
 
           <button
-            onClick={() => {
-              setType("Stock In");
-              setReason("Purchase Received");
-              setQuantity("");
-              setShowAdjustment(true);
-            }}
-            disabled={!item || loading}
+            onClick={openAdjustment}
+            disabled={!item || loading || !item.is_active}
             className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
           >
             <Plus size={17} />
@@ -287,7 +301,6 @@ export default function InventoryDetailsPage() {
         </div>
       ) : (
         <>
-          {/* Product Header */}
           <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
               <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
@@ -321,7 +334,6 @@ export default function InventoryDetailsPage() {
             </div>
           </section>
 
-          {/* Stock Stats */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
               <div className="flex items-center justify-between">
@@ -331,9 +343,7 @@ export default function InventoryDetailsPage() {
               <p className="mt-3 text-2xl font-bold text-gray-900">
                 {available}
               </p>
-              <p className="mt-1 text-xs text-gray-400">
-                Units available
-              </p>
+              <p className="mt-1 text-xs text-gray-400">Units available</p>
             </div>
 
             <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
@@ -376,7 +386,6 @@ export default function InventoryDetailsPage() {
             </div>
           </div>
 
-          {/* Inventory Configuration */}
           <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
             <div className="mb-5 flex items-center gap-3">
               <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
@@ -416,7 +425,6 @@ export default function InventoryDetailsPage() {
             </div>
           </section>
 
-          {/* Movement History */}
           <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
             <div className="flex items-center justify-between border-b border-gray-100 p-5">
               <div className="flex items-center gap-3">
@@ -437,7 +445,7 @@ export default function InventoryDetailsPage() {
                 onClick={fetchDetails}
                 disabled={loading}
                 title="Refresh history"
-                className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-50"
+                className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 disabled:opacity-50"
               >
                 <RefreshCw
                   size={16}
@@ -540,7 +548,6 @@ export default function InventoryDetailsPage() {
         </>
       )}
 
-      {/* Adjustment Modal */}
       {showAdjustment && item && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form
@@ -553,14 +560,14 @@ export default function InventoryDetailsPage() {
                   Adjust Inventory
                 </h3>
                 <p className="mt-1 text-xs text-gray-500">
-                  {product.name || "Selected product"}
+                  {product.name || product.title || "Selected product"}
                 </p>
               </div>
 
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => setShowAdjustment(false)}
+                onClick={closeAdjustment}
                 className="text-gray-400 hover:text-gray-700"
               >
                 <X size={20} />
@@ -583,14 +590,15 @@ export default function InventoryDetailsPage() {
               <select
                 value={type}
                 onChange={(e) => {
-                  setType(e.target.value);
+                  const nextType = e.target.value;
+                  setType(nextType);
                   setQuantity("");
                   setReason(
-                    e.target.value === "Stock In"
+                    nextType === "Stock In"
                       ? "Purchase Received"
-                      : e.target.value === "Stock Out"
-                      ? "Damaged Stock"
-                      : "Physical Count Correction"
+                      : nextType === "Stock Out"
+                        ? "Damaged Stock"
+                        : "Physical Count Correction"
                   );
                 }}
                 className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-red-400"
@@ -609,7 +617,7 @@ export default function InventoryDetailsPage() {
               </label>
               <input
                 type="number"
-                min="0"
+                min={type === "Adjust Physical Count" ? "0" : "1"}
                 step="1"
                 required
                 value={quantity}
@@ -656,7 +664,7 @@ export default function InventoryDetailsPage() {
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => setShowAdjustment(false)}
+                onClick={closeAdjustment}
                 className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700"
               >
                 Cancel

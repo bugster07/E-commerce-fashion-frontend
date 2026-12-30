@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -48,7 +47,10 @@ function MetricCard({ title, value, icon: Icon, color, subtitle }) {
     <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <p className="text-sm text-gray-500">{title}</p>
-        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}>
+
+        <div
+          className={`flex h-10 w-10 items-center justify-center rounded-xl ${color}`}
+        >
           <Icon size={20} />
         </div>
       </div>
@@ -62,10 +64,11 @@ function MetricCard({ title, value, icon: Icon, color, subtitle }) {
   );
 }
 
+const tabs = ["All Customers", "Active", "New Customers", "Blocked"];
+
 export default function CustomersPage() {
   return (
     <div className="space-y-7">
-
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -79,8 +82,10 @@ export default function CustomersPage() {
         </div>
 
         <button
+          type="button"
           disabled
           title="Global customer API unavailable"
+          aria-disabled="true"
           className="flex cursor-not-allowed items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-400"
         >
           <Download size={17} />
@@ -118,7 +123,6 @@ export default function CustomersPage() {
 
       {/* Customer Table */}
       <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-
         <div className="border-b border-gray-100 p-6">
           <h2 className="text-lg font-semibold text-gray-900">
             All Customers
@@ -129,41 +133,44 @@ export default function CustomersPage() {
           </p>
 
           {/* Search UI */}
-          <div className="mt-6 flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 opacity-60 sm:max-w-sm">
+          <div
+            title="Search will be enabled after global customer API integration"
+            className="mt-6 flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 opacity-60 sm:max-w-sm"
+          >
             <Search size={18} className="text-gray-400" />
 
             <input
               disabled
               type="text"
               placeholder="Search customer..."
-              className="w-full text-sm outline-none"
+              aria-label="Search customer"
+              className="w-full cursor-not-allowed text-sm outline-none"
             />
           </div>
 
           {/* Tabs */}
           <div className="mt-7 flex gap-6 overflow-x-auto border-b border-gray-100">
-            {["All Customers", "Active", "New Customers", "Blocked"].map(
-              (tab, index) => (
-                <button
-                  key={tab}
-                  disabled
-                  className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium ${
-                    index === 0
-                      ? "border-red-600 text-red-600"
-                      : "border-transparent text-gray-400"
-                  }`}
-                >
-                  {tab}
-                </button>
-              )
-            )}
+            {tabs.map((tab, index) => (
+              <button
+                key={tab}
+                type="button"
+                disabled
+                title="Customer filters unavailable until API integration"
+                className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium ${
+                  index === 0
+                    ? "border-red-600 text-red-600"
+                    : "border-transparent text-gray-400"
+                } cursor-not-allowed`}
+              >
+                {tab}
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px] text-left">
-
             <thead className="bg-gray-50">
               <tr className="text-xs text-gray-500">
                 <th className="px-6 py-4 font-medium">Customer</th>
@@ -195,7 +202,6 @@ export default function CustomersPage() {
                 </td>
               </tr>
             </tbody>
-
           </table>
         </div>
 
@@ -209,12 +215,14 @@ export default function CustomersPage() {
             Waiting for backend API
           </p>
         </div>
-
       </div>
 
       {/* Backend Requirement */}
       <div className="flex items-start gap-3 rounded-xl border border-gray-100 bg-white p-5">
-        <Info size={19} className="mt-0.5 shrink-0 text-gray-500" />
+        <Info
+          size={19}
+          className="mt-0.5 shrink-0 text-gray-500"
+        />
 
         <div>
           <p className="text-sm font-semibold text-gray-800">
@@ -223,12 +231,12 @@ export default function CustomersPage() {
 
           <p className="mt-1 text-sm leading-6 text-gray-500">
             Request permission-protected global customer listing,
-            search, customer detail, purchase history and
-            account lifecycle management endpoints from the backend team.
+            search, pagination, customer detail, purchase history,
+            status management and account lifecycle management
+            endpoints from the backend team.
           </p>
         </div>
       </div>
-
     </div>
   );
 }

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -8,22 +7,23 @@ import {
   CheckCircle2,
   Clock,
   XCircle,
-  IndianRupee,
   Download,
   Building2,
-  MoreHorizontal,
   RefreshCw,
   Eye,
   X,
   AlertCircle,
   RotateCw,
+  RefreshCcw,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
 const LIST_API = "/admin/payments/marketplace/";
-
-const DETAIL_API = (id) =>
-  `/admin/payments/marketplace/${id}/`;
+const DETAIL_API = (id) => `/admin/payments/marketplace/${id}/`;
+const ATTEMPTS_API = (id) =>
+  `/admin/payments/marketplace/${id}/attempts/`;
+const RECONCILE_API = (id) =>
+  `/admin/payments/marketplace/${id}/reconcile/`;
 
 const statusStyles = {
   PENDING: "bg-orange-50 text-orange-700",
@@ -39,18 +39,21 @@ const statusStyles = {
 const formatCurrency = (amount, currency = "INR") => {
   const value = Number(amount ?? 0);
 
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: currency || "INR",
-    maximumFractionDigits: 2,
-  }).format(Number.isFinite(value) ? value : 0);
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: currency || "INR",
+      maximumFractionDigits: 2,
+    }).format(Number.isFinite(value) ? value : 0);
+  } catch {
+    return `${currency || "INR"} ${Number.isFinite(value) ? value : 0}`;
+  }
 };
 
 const formatDate = (value) => {
   if (!value) return "—";
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "—";
 
   return date.toLocaleString("en-IN", {
@@ -75,9 +78,15 @@ const getErrorMessage = (error) => {
     error?.detail ||
     error?.message ||
     error?.error ||
+    error?.response?.data?.detail ||
     "Something went wrong. Please try again."
   );
 };
+
+const unwrapResponse = (response) => response?.data ?? response;
+
+const escapeCSV = (value) =>
+  `"${String(value ?? "").replaceAll('"', '""')}"`;
 
 function StatusBadge({ status }) {
   const normalized = String(status || "").toUpperCase();
@@ -106,10 +115,7 @@ function MetricCard({ title, value, icon: Icon, color, subtitle }) {
         </div>
       </div>
 
-      <h2 className="mt-4 text-2xl font-bold text-gray-900">
-        {value}
-      </h2>
-
+      <h2 className="mt-4 text-2xl font-bold text-gray-900">{value}</h2>
       <p className="mt-1 text-xs text-gray-400">{subtitle}</p>
     </div>
   );
@@ -126,13 +132,21 @@ function DetailRow({ label, value }) {
   );
 }
 
-function PaymentDetailsModal({ payment, loading, onClose }) {
-  if (!payment && !loading) return null;
+function PaymentDetailsModal({
+  payment,
+  attempts,
+  attemptsLoading,
+  attemptsError,
+  onClose,
+  onReconcile,
+  reconciling,
+}) {
+  if (!payment) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl">
-        <div className="sticky top-0 flex items-center justify-between border-b border-gray-100 bg-white p-5">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white p-5">
           <div>
             <h2 className="text-lg font-bold text-gray-900">
               Payment Details
@@ -151,145 +165,304 @@ function PaymentDetailsModal({ payment, loading, onClose }) {
           </button>
         </div>
 
-        {loading ? (
-          <div className="flex items-center justify-center gap-3 p-12 text-sm text-gray-500">
-            <RefreshCw size={18} className="animate-spin" />
-            Loading payment details...
+        <div className="space-y-5 p-5">
+          <div className="rounded-xl bg-gray-50 p-4">
+            <p className="text-xs text-gray-500">Payment Amount</p>
+
+            <h3 className="mt-2 text-2xl font-bold text-gray-900">
+              {formatCurrency(payment.amount, payment.currency)}
+            </h3>
+
+            <div className="mt-3">
+              <StatusBadge status={payment.status} />
+            </div>
           </div>
-        ) : payment ? (
-          <div className="space-y-5 p-5">
-            <div className="rounded-xl bg-gray-50 p-4">
-              <p className="text-xs text-gray-500">Payment Amount</p>
 
-              <h3 className="mt-2 text-2xl font-bold text-gray-900">
-                {formatCurrency(payment.amount, payment.currency)}
-              </h3>
+          <div>
+            <h3 className="mb-2 font-semibold text-gray-900">
+              Transaction Information
+            </h3>
 
-              <div className="mt-3">
-                <StatusBadge status={payment.status} />
-              </div>
-            </div>
+            <DetailRow label="Payment ID" value={payment.id} />
+            <DetailRow label="Order ID" value={payment.order_id} />
+            <DetailRow label="Order Number" value={payment.order_number} />
+            <DetailRow label="Payment Method" value={payment.method} />
+            <DetailRow label="Currency" value={payment.currency} />
+            <DetailRow label="Gateway" value={payment.gateway} />
+            <DetailRow label="Gateway Mode" value={payment.gateway_mode} />
+            <DetailRow
+              label="Gateway Order ID"
+              value={payment.gateway_order_id}
+            />
+            <DetailRow
+              label="Gateway Order State"
+              value={payment.gateway_order_state}
+            />
+            <DetailRow
+              label="Created At"
+              value={formatDate(payment.created_at)}
+            />
+            <DetailRow
+              label="Expires At"
+              value={formatDate(payment.expires_at)}
+            />
+          </div>
 
-            <div>
-              <h3 className="mb-2 font-semibold text-gray-900">
-                Transaction Information
-              </h3>
+          <div>
+            <h3 className="mb-2 font-semibold text-gray-900">
+              Payment Breakdown
+            </h3>
 
-              <DetailRow label="Payment ID" value={payment.id} />
-              <DetailRow label="Order ID" value={payment.order_id} />
-              <DetailRow label="Order Number" value={payment.order_number} />
-              <DetailRow label="Payment Method" value={payment.method} />
-              <DetailRow label="Currency" value={payment.currency} />
-              <DetailRow label="Gateway" value={payment.gateway} />
-              <DetailRow label="Gateway Mode" value={payment.gateway_mode} />
-              <DetailRow
-                label="Gateway Order ID"
-                value={payment.gateway_order_id}
-              />
-              <DetailRow
-                label="Gateway Order State"
-                value={payment.gateway_order_state}
-              />
-              <DetailRow
-                label="Created At"
-                value={formatDate(payment.created_at)}
-              />
-              <DetailRow
-                label="Expires At"
-                value={formatDate(payment.expires_at)}
-              />
-            </div>
-
-            <div>
-              <h3 className="mb-2 font-semibold text-gray-900">
-                Payment Breakdown
-              </h3>
-
-              <DetailRow
-                label="Total Amount"
-                value={formatCurrency(payment.amount, payment.currency)}
-              />
-              <DetailRow
-                label="Captured Amount"
-                value={formatCurrency(
-                  payment.captured_amount,
-                  payment.currency
-                )}
-              />
-              <DetailRow
-                label="Refunded Amount"
-                value={formatCurrency(
-                  payment.refunded_amount,
-                  payment.currency
-                )}
-              />
-            </div>
-
-            <div>
-              <h3 className="mb-2 font-semibold text-gray-900">
-                Order Information
-              </h3>
-
-              <DetailRow
-                label="Order Status"
-                value={payment.order_status}
-              />
-              <DetailRow
-                label="Order Payment Status"
-                value={payment.order_payment_status}
-              />
-            </div>
-
-            <div>
-              <h3 className="mb-2 font-semibold text-gray-900">
-                Reconciliation
-              </h3>
-
-              <DetailRow
-                label="Reconciliation Required"
-                value={payment.reconciliation_required ? "Yes" : "No"}
-              />
-              <DetailRow
-                label="Reconciliation Reason"
-                value={payment.reconciliation_reason}
-              />
-              <DetailRow
-                label="Last Reconciled At"
-                value={formatDate(payment.last_reconciled_at)}
-              />
-            </div>
-
-            <div>
-              <h3 className="mb-3 font-semibold text-gray-900">
-                Payment Attempts
-              </h3>
-
-              {Array.isArray(payment.attempts) &&
-              payment.attempts.length > 0 ? (
-                <div className="space-y-2">
-                  {payment.attempts.map((attempt, index) => (
-                    <div
-                      key={attempt.id || index}
-                      className="rounded-xl border border-gray-100 bg-gray-50 p-3"
-                    >
-                      <p className="text-sm font-medium text-gray-800">
-                        Attempt {index + 1}
-                      </p>
-
-                      <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all text-xs text-gray-500">
-                        {JSON.stringify(attempt, null, 2)}
-                      </pre>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="rounded-xl bg-gray-50 p-4 text-sm text-gray-400">
-                  No payment attempts available.
-                </p>
+            <DetailRow
+              label="Total Amount"
+              value={formatCurrency(payment.amount, payment.currency)}
+            />
+            <DetailRow
+              label="Captured Amount"
+              value={formatCurrency(
+                payment.captured_amount,
+                payment.currency
               )}
+            />
+            <DetailRow
+              label="Refunded Amount"
+              value={formatCurrency(
+                payment.refunded_amount,
+                payment.currency
+              )}
+            />
+          </div>
+
+          <div>
+            <h3 className="mb-2 font-semibold text-gray-900">
+              Order Information
+            </h3>
+
+            <DetailRow label="Order Status" value={payment.order_status} />
+            <DetailRow
+              label="Order Payment Status"
+              value={payment.order_payment_status}
+            />
+          </div>
+
+          <div>
+            <h3 className="mb-2 font-semibold text-gray-900">
+              Reconciliation
+            </h3>
+
+            <DetailRow
+              label="Reconciliation Required"
+              value={payment.reconciliation_required ? "Yes" : "No"}
+            />
+            <DetailRow
+              label="Reconciliation Reason"
+              value={payment.reconciliation_reason}
+            />
+            <DetailRow
+              label="Last Reconciled At"
+              value={formatDate(payment.last_reconciled_at)}
+            />
+
+            {payment.reconciliation_required && (
+              <div className="mt-4 rounded-xl border border-orange-100 bg-orange-50 p-4">
+                <p className="text-sm font-medium text-orange-800">
+                  This payment requires reconciliation.
+                </p>
+                <p className="mt-1 text-xs text-orange-700">
+                  Verify the gateway transaction before running reconciliation.
+                </p>
+
+                <button
+                  onClick={onReconcile}
+                  disabled={reconciling}
+                  className="mt-3 flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {reconciling ? (
+                    <RefreshCw size={16} className="animate-spin" />
+                  ) : (
+                    <RefreshCcw size={16} />
+                  )}
+                  Reconcile Payment
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h3 className="mb-3 font-semibold text-gray-900">
+              Payment Attempts
+            </h3>
+
+            {attemptsLoading ? (
+              <div className="flex items-center gap-2 rounded-xl bg-gray-50 p-4 text-sm text-gray-500">
+                <RefreshCw size={16} className="animate-spin" />
+                Loading payment attempts...
+              </div>
+            ) : attemptsError ? (
+              <div className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+                {attemptsError}
+              </div>
+            ) : attempts.length > 0 ? (
+              <div className="space-y-2">
+                {attempts.map((attempt, index) => (
+                  <div
+                    key={attempt.id || index}
+                    className="rounded-xl border border-gray-100 bg-gray-50 p-3"
+                  >
+                    <p className="text-sm font-medium text-gray-800">
+                      Attempt {index + 1}
+                    </p>
+
+                    <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all text-xs text-gray-500">
+                      {JSON.stringify(attempt, null, 2)}
+                    </pre>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl bg-gray-50 p-4 text-sm text-gray-400">
+                No payment attempts available.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReconcileModal({
+  payment,
+  onClose,
+  onSubmit,
+  loading,
+  error,
+}) {
+  const [identifierType, setIdentifierType] = useState("gateway_order_id");
+  const [identifier, setIdentifier] = useState("");
+
+  if (!payment) return null;
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+
+    const value = identifier.trim();
+    if (!value) return;
+
+    onSubmit(identifierType, value);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">
+              Reconcile Payment
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              Enter the gateway identifier to reconcile this transaction.
+            </p>
+          </div>
+
+          <button
+            onClick={onClose}
+            disabled={loading}
+            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+            aria-label="Close reconciliation"
+          >
+            <X size={19} />
+          </button>
+        </div>
+
+        <div className="mt-5 rounded-xl bg-gray-50 p-3">
+          <p className="text-xs text-gray-500">Internal Payment ID</p>
+          <p className="mt-1 break-all text-sm font-semibold text-gray-800">
+            {payment.id}
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <div>
+            <label className="mb-2 block text-sm font-medium text-gray-700">
+              Gateway identifier type
+            </label>
+
+            <div className="space-y-2">
+              <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 p-3 text-sm">
+                <input
+                  type="radio"
+                  name="identifierType"
+                  value="gateway_order_id"
+                  checked={identifierType === "gateway_order_id"}
+                  onChange={() => setIdentifierType("gateway_order_id")}
+                />
+                Gateway Order ID
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 p-3 text-sm">
+                <input
+                  type="radio"
+                  name="identifierType"
+                  value="payment_id"
+                  checked={identifierType === "payment_id"}
+                  onChange={() => setIdentifierType("payment_id")}
+                />
+                Gateway Payment ID
+              </label>
             </div>
           </div>
-        ) : null}
+
+          <div>
+            <label className="mb-2 block text-sm font-medium text-gray-700">
+              {identifierType === "gateway_order_id"
+                ? "Gateway Order ID"
+                : "Gateway Payment ID"}
+            </label>
+
+            <input
+              type="text"
+              value={identifier}
+              onChange={(event) => setIdentifier(event.target.value)}
+              placeholder={
+                identifierType === "gateway_order_id"
+                  ? "order_..."
+                  : "pay_..."
+              }
+              maxLength={100}
+              required
+              className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-red-400"
+            />
+          </div>
+
+          {error && (
+            <div className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              className="rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              disabled={loading || !identifier.trim()}
+              className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading && (
+                <RefreshCw size={15} className="animate-spin" />
+              )}
+              Confirm Reconciliation
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
@@ -308,6 +481,16 @@ export default function PayoutsPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
 
+  const [attempts, setAttempts] = useState([]);
+  const [attemptsLoading, setAttemptsLoading] = useState(false);
+  const [attemptsError, setAttemptsError] = useState("");
+
+  const [reconcilePayment, setReconcilePayment] = useState(null);
+  const [reconciling, setReconciling] = useState(false);
+  const [reconcileError, setReconcileError] = useState("");
+
+  const [notice, setNotice] = useState("");
+
   const loadPayments = useCallback(async (isRefresh = false) => {
     try {
       if (isRefresh) {
@@ -318,12 +501,16 @@ export default function PayoutsPage() {
 
       setError("");
 
-      const response = await apiRequest(LIST_API);
+      const response = await apiRequest(LIST_API, {
+        method: "GET",
+        authenticated: true,
+      });
 
-      const records = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.results)
-          ? response.results
+      const data = unwrapResponse(response);
+      const records = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.results)
+          ? data.results
           : [];
 
       setPayments(records);
@@ -342,40 +529,54 @@ export default function PayoutsPage() {
   const counts = useMemo(() => {
     return {
       all: payments.length,
-      pending: payments.filter(
-        (p) => p.status === "PENDING"
-      ).length,
-      authorized: payments.filter(
-        (p) => p.status === "AUTHORIZED"
-      ).length,
-      captured: payments.filter(
-        (p) => p.status === "CAPTURED"
-      ).length,
+      pending: payments.filter((p) => p.status === "PENDING").length,
+      authorized: payments.filter((p) => p.status === "AUTHORIZED").length,
+      captured: payments.filter((p) => p.status === "CAPTURED").length,
       failed: payments.filter((p) =>
         ["FAILED", "EXPIRED", "CANCELLED"].includes(p.status)
       ).length,
     };
   }, [payments]);
 
-  const totals = useMemo(() => {
-    const sum = (field, records = payments) =>
-      records.reduce(
-        (total, payment) => total + Number(payment[field] || 0),
-        0
-      );
+  // Keep currencies separate; never add different currencies together.
+  const totalsByCurrency = useMemo(() => {
+    const totals = {};
 
-    return {
-      all: sum("amount"),
-      captured: sum("captured_amount"),
-      refunded: sum("refunded_amount"),
-      pending: sum(
-        "amount",
-        payments.filter((p) =>
-          ["PENDING", "AUTHORIZED"].includes(p.status)
-        )
-      ),
-    };
+    payments.forEach((payment) => {
+      const currency = payment.currency || "INR";
+
+      if (!totals[currency]) {
+        totals[currency] = {
+          all: 0,
+          captured: 0,
+          refunded: 0,
+          pending: 0,
+        };
+      }
+
+      totals[currency].all += Number(payment.amount || 0);
+      totals[currency].captured += Number(payment.captured_amount || 0);
+      totals[currency].refunded += Number(payment.refunded_amount || 0);
+
+      if (["PENDING", "AUTHORIZED"].includes(payment.status)) {
+        totals[currency].pending += Number(payment.amount || 0);
+      }
+    });
+
+    return totals;
   }, [payments]);
+
+  const formatTotals = (field) => {
+    const entries = Object.entries(totalsByCurrency);
+
+    if (!entries.length) return formatCurrency(0);
+
+    return entries
+      .map(([currency, totals]) =>
+        formatCurrency(totals[field], currency)
+      )
+      .join(" · ");
+  };
 
   const filteredPayments = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -383,12 +584,9 @@ export default function PayoutsPage() {
     return payments.filter((payment) => {
       const matchesTab =
         activeTab === "All" ||
-        (activeTab === "Pending" &&
-          payment.status === "PENDING") ||
-        (activeTab === "Authorized" &&
-          payment.status === "AUTHORIZED") ||
-        (activeTab === "Captured" &&
-          payment.status === "CAPTURED") ||
+        (activeTab === "Pending" && payment.status === "PENDING") ||
+        (activeTab === "Authorized" && payment.status === "AUTHORIZED") ||
+        (activeTab === "Captured" && payment.status === "CAPTURED") ||
         (activeTab === "Failed" &&
           ["FAILED", "EXPIRED", "CANCELLED"].includes(payment.status));
 
@@ -412,23 +610,89 @@ export default function PayoutsPage() {
   const openPaymentDetails = async (paymentId) => {
     try {
       setSelectedPayment(null);
+      setAttempts([]);
       setDetailError("");
+      setAttemptsError("");
       setDetailLoading(true);
+      setAttemptsLoading(true);
 
-      const response = await apiRequest(DETAIL_API(paymentId));
+      const [detailResult, attemptsResult] = await Promise.allSettled([
+        apiRequest(DETAIL_API(paymentId), {
+          method: "GET",
+          authenticated: true,
+        }),
+        apiRequest(ATTEMPTS_API(paymentId), {
+          method: "GET",
+          authenticated: true,
+        }),
+      ]);
 
-      setSelectedPayment(response);
-    } catch (err) {
-      setDetailError(getErrorMessage(err));
+      if (detailResult.status === "fulfilled") {
+        setSelectedPayment(unwrapResponse(detailResult.value));
+      } else {
+        setDetailError(getErrorMessage(detailResult.reason));
+      }
+
+      if (attemptsResult.status === "fulfilled") {
+        const data = unwrapResponse(attemptsResult.value);
+        setAttempts(
+          Array.isArray(data)
+            ? data
+            : Array.isArray(data?.results)
+              ? data.results
+              : []
+        );
+      } else {
+        setAttemptsError(getErrorMessage(attemptsResult.reason));
+      }
     } finally {
       setDetailLoading(false);
+      setAttemptsLoading(false);
     }
   };
 
   const closeDetails = () => {
     setSelectedPayment(null);
+    setAttempts([]);
     setDetailError("");
+    setAttemptsError("");
     setDetailLoading(false);
+    setAttemptsLoading(false);
+  };
+
+  const handleReconcile = async (identifierType, identifier) => {
+    if (!reconcilePayment?.id) return;
+
+    try {
+      setReconciling(true);
+      setReconcileError("");
+
+      // API accepts exactly one gateway identifier.
+      const body = {
+        [identifierType]: identifier,
+      };
+
+      const response = await apiRequest(
+        RECONCILE_API(reconcilePayment.id),
+        {
+          method: "POST",
+          authenticated: true,
+          body,
+        }
+      );
+
+      const updatedPayment = unwrapResponse(response);
+
+      setSelectedPayment(updatedPayment);
+      setReconcilePayment(null);
+      setNotice("Payment reconciliation completed successfully.");
+
+      await loadPayments(true);
+    } catch (err) {
+      setReconcileError(getErrorMessage(err));
+    } finally {
+      setReconciling(false);
+    }
   };
 
   const exportPayments = () => {
@@ -448,27 +712,21 @@ export default function PayoutsPage() {
       "Created At",
     ];
 
-    const rows = filteredPayments.map((p) => [
-      p.id,
-      p.order_id,
-      p.order_number,
-      p.amount,
-      p.currency,
-      p.captured_amount,
-      p.refunded_amount,
-      p.method,
-      p.status,
-      p.gateway,
-      p.created_at,
+    const rows = filteredPayments.map((payment) => [
+      payment.id,
+      payment.order_id,
+      payment.order_number,
+      payment.amount,
+      payment.currency,
+      payment.captured_amount,
+      payment.refunded_amount,
+      payment.method,
+      payment.status,
+      payment.gateway,
+      payment.created_at,
     ]);
 
-    const escapeCSV = (value) =>
-      `"${String(value ?? "").replaceAll('"', '""')}"`;
-
-    const csv = [
-      headers,
-      ...rows,
-    ]
+    const csv = [headers, ...rows]
       .map((row) => row.map(escapeCSV).join(","))
       .join("\n");
 
@@ -481,7 +739,9 @@ export default function PayoutsPage() {
 
     link.href = url;
     link.download = "marketplace-payments.csv";
+    document.body.appendChild(link);
     link.click();
+    link.remove();
 
     URL.revokeObjectURL(url);
   };
@@ -489,21 +749,21 @@ export default function PayoutsPage() {
   const stats = [
     {
       title: "Total Payments",
-      value: formatCurrency(totals.all),
+      value: formatTotals("all"),
       icon: Wallet,
       color: "bg-red-50 text-red-600",
       subtitle: `${counts.all} payment records loaded`,
     },
     {
       title: "Captured Amount",
-      value: formatCurrency(totals.captured),
+      value: formatTotals("captured"),
       icon: CheckCircle2,
       color: "bg-green-50 text-green-600",
       subtitle: `${counts.captured} captured payments`,
     },
     {
       title: "Pending Payments",
-      value: formatCurrency(totals.pending),
+      value: formatTotals("pending"),
       icon: Clock,
       color: "bg-orange-50 text-orange-600",
       subtitle: `${counts.pending + counts.authorized} pending or authorized`,
@@ -517,13 +777,7 @@ export default function PayoutsPage() {
     },
   ];
 
-  const tabs = [
-    "All",
-    "Pending",
-    "Authorized",
-    "Captured",
-    "Failed",
-  ];
+  const tabs = ["All", "Pending", "Authorized", "Captured", "Failed"];
 
   const tabCount = {
     All: counts.all,
@@ -543,7 +797,8 @@ export default function PayoutsPage() {
           </h1>
 
           <p className="mt-1 text-sm text-gray-500">
-            Monitor customer payment transactions and reconciliation. This page does not represent seller payouts.
+            Monitor customer payment transactions and reconciliation. This page
+            does not represent seller payouts.
           </p>
         </div>
 
@@ -571,13 +826,28 @@ export default function PayoutsPage() {
         </div>
       </div>
 
+      {notice && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-green-100 bg-green-50 p-4 text-sm text-green-700">
+          <span>{notice}</span>
+          <button
+            onClick={() => setNotice("")}
+            className="rounded p-1 hover:bg-green-100"
+            aria-label="Dismiss notification"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
       {/* Error */}
       {error && (
         <div className="flex items-start gap-3 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
           <AlertCircle size={19} className="mt-0.5 shrink-0" />
 
           <div className="flex-1">
-            <p className="font-semibold">Unable to load marketplace payments</p>
+            <p className="font-semibold">
+              Unable to load marketplace payments
+            </p>
             <p className="mt-1">{error}</p>
           </div>
 
@@ -606,12 +876,9 @@ export default function PayoutsPage() {
             </div>
 
             <div>
-              <p className="text-sm text-gray-500">
-                Captured Amount
-              </p>
-
+              <p className="text-sm text-gray-500">Captured Amount</p>
               <h3 className="mt-1 text-xl font-bold text-gray-900">
-                {formatCurrency(totals.captured)}
+                {formatTotals("captured")}
               </h3>
             </div>
           </div>
@@ -624,12 +891,9 @@ export default function PayoutsPage() {
             </div>
 
             <div>
-              <p className="text-sm text-gray-500">
-                Refunded Amount
-              </p>
-
+              <p className="text-sm text-gray-500">Refunded Amount</p>
               <h3 className="mt-1 text-xl font-bold text-gray-900">
-                {formatCurrency(totals.refunded)}
+                {formatTotals("refunded")}
               </h3>
             </div>
           </div>
@@ -655,8 +919,9 @@ export default function PayoutsPage() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search payment ID or order..."
+                maxLength={100}
                 className="w-full text-sm text-gray-700 outline-none"
               />
             </div>
@@ -675,7 +940,6 @@ export default function PayoutsPage() {
                 }`}
               >
                 {tab}
-
                 <span className="ml-2 text-xs text-gray-400">
                   {tabCount[tab]}
                 </span>
@@ -785,25 +1049,47 @@ export default function PayoutsPage() {
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-6 py-4">
           <p className="text-xs text-gray-400">
-            Showing {filteredPayments.length} of {payments.length} loaded payments
+            Showing {filteredPayments.length} of {payments.length} loaded
+            payments
           </p>
 
-          <p className="text-xs text-gray-400">
-            Live API data
-          </p>
+          <p className="text-xs text-gray-400">Live API data</p>
         </div>
       </div>
 
       {/* Detail Modal */}
-      {(selectedPayment || detailLoading || detailError) && (
+      {selectedPayment && (
         <PaymentDetailsModal
           payment={selectedPayment}
-          loading={detailLoading}
+          attempts={attempts}
+          attemptsLoading={attemptsLoading}
+          attemptsError={attemptsError}
           onClose={closeDetails}
+          onReconcile={() => {
+            setReconcileError("");
+            setReconcilePayment(selectedPayment);
+          }}
+          reconciling={reconciling}
         />
       )}
 
-      {detailError && (
+      {detailLoading && !selectedPayment && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="flex items-center gap-3 rounded-xl bg-white px-6 py-5 text-sm text-gray-600 shadow-xl">
+            <RefreshCw size={18} className="animate-spin" />
+            Loading payment details...
+            <button
+              onClick={closeDetails}
+              className="ml-2 rounded-lg p-1 hover:bg-gray-100"
+              aria-label="Close"
+            >
+              <X size={17} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {detailError && !selectedPayment && (
         <div className="fixed bottom-5 right-5 z-[60] max-w-sm rounded-xl border border-red-100 bg-white p-4 shadow-xl">
           <div className="flex items-start gap-3">
             <AlertCircle className="shrink-0 text-red-500" size={20} />
@@ -812,16 +1098,30 @@ export default function PayoutsPage() {
               <p className="text-sm font-semibold text-gray-900">
                 Unable to load payment details
               </p>
-              <p className="mt-1 text-xs text-gray-500">
-                {detailError}
-              </p>
+              <p className="mt-1 text-xs text-gray-500">{detailError}</p>
             </div>
 
-            <button onClick={closeDetails}>
+            <button onClick={closeDetails} aria-label="Close error">
               <X size={17} className="text-gray-400" />
             </button>
           </div>
         </div>
+      )}
+
+      {/* Reconciliation Modal */}
+      {reconcilePayment && (
+        <ReconcileModal
+          payment={reconcilePayment}
+          onClose={() => {
+            if (!reconciling) {
+              setReconcilePayment(null);
+              setReconcileError("");
+            }
+          }}
+          onSubmit={handleReconcile}
+          loading={reconciling}
+          error={reconcileError}
+        />
       )}
     </div>
   );

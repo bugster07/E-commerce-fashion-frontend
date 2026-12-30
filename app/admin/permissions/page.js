@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search,
   ShieldCheck,
@@ -10,14 +10,25 @@ import {
   Trash2,
   X,
   RefreshCw,
+  Loader2,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
 const inputClass =
   "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-800 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100";
 
-const errText = (e) =>
-  e?.message || "Something went wrong. Please try again.";
+const errText = (error) =>
+  error?.message || "Something went wrong. Please try again.";
+
+const extractResults = (data) =>
+  Array.isArray(data) ? data : data?.results || [];
+
+const EMPTY_FORM = {
+  name: "",
+  code: "",
+  description: "",
+  is_active: true,
+};
 
 export default function PermissionsPage() {
   const [permissions, setPermissions] = useState([]);
@@ -28,83 +39,131 @@ export default function PermissionsPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [roleLoading, setRoleLoading] = useState(false);
   const [error, setError] = useState("");
 
   const [selectedRole, setSelectedRole] = useState("");
   const [selectedCodes, setSelectedCodes] = useState([]);
 
   const [showModal, setShowModal] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
 
-  const [form, setForm] = useState({
-    name: "",
-    code: "",
-    description: "",
-    is_active: true,
-  });
+  const [formError, setFormError] = useState("");
 
-  const load = async () => {
-    setLoading(true);
-    setError("");
-
+  const load = useCallback(async () => {
     try {
+      setLoading(true);
+      setError("");
+
       const [permissionData, roleData] = await Promise.all([
-        apiRequest("/authorization/permissions/"),
-        apiRequest("/authorization/roles/"),
+        apiRequest("/authorization/permissions/", {
+          method: "GET",
+          authenticated: true,
+        }),
+        apiRequest("/authorization/roles/", {
+          method: "GET",
+          authenticated: true,
+        }),
       ]);
 
-      setPermissions(
-        Array.isArray(permissionData) ? permissionData : []
-      );
+      setPermissions(extractResults(permissionData));
+      setRoles(extractResults(roleData));
 
-      setRoles(Array.isArray(roleData) ? roleData : []);
-    } catch (e) {
-      setError(errText(e));
+      setSelectedRole((current) => {
+        const exists = extractResults(roleData).some(
+          (role) => String(role.id) === String(current)
+        );
+
+        return exists ? current : "";
+      });
+
+      if (
+        selectedRole &&
+        !extractResults(roleData).some(
+          (role) => String(role.id) === String(selectedRole)
+        )
+      ) {
+        setSelectedCodes([]);
+      }
+    } catch (err) {
+      setError(errText(err));
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedRole]);
 
   useEffect(() => {
     load();
   }, []);
 
-  const modules = [
-    ...new Set(
-      permissions.map((p) => p.module).filter(Boolean)
-    ),
-  ];
-
-  const filtered = useMemo(
-    () =>
-      permissions.filter(
-        (p) =>
-          (moduleFilter === "All" || p.module === moduleFilter) &&
-          `${p.name || ""} ${p.code || ""} ${
-            p.description || ""
-          }`
-            .toLowerCase()
-            .includes(search.toLowerCase())
+  const modules = useMemo(
+    () => [
+      ...new Set(
+        permissions.map((permission) => permission.module).filter(Boolean)
       ),
-    [permissions, moduleFilter, search]
+    ],
+    [permissions]
   );
 
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+
+    return permissions.filter((permission) => {
+      const matchesModule =
+        moduleFilter === "All" || permission.module === moduleFilter;
+
+      const searchableText = [
+        permission.name,
+        permission.code,
+        permission.description,
+        permission.module,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return matchesModule && searchableText.includes(term);
+    });
+  }, [permissions, moduleFilter, search]);
+
   const selected = roles.find(
-    (r) => r.id === selectedRole
+    (role) => String(role.id) === String(selectedRole)
   );
 
   const openRole = async (role) => {
-    setSelectedRole(role.id);
-
     try {
+      setRoleLoading(true);
+      setError("");
+      setSelectedRole(String(role.id));
+      setSelectedCodes([]);
+
       const data = await apiRequest(
-        `/authorization/roles/${role.id}/`
+        `/authorization/roles/${role.id}/`,
+        {
+          method: "GET",
+          authenticated: true,
+        }
       );
 
       setSelectedCodes(
-        (data.permissions || []).map((p) => p.code)
+        (data.permissions || [])
+          .map((permission) => permission.code)
+          .filter(Boolean)
       );
-    } catch (e) {
-      setError(errText(e));
+
+      setRoles((old) =>
+        old.map((item) =>
+          String(item.id) === String(role.id)
+            ? { ...item, ...data }
+            : item
+        )
+      );
+    } catch (err) {
+      setError(errText(err));
+      setSelectedRole("");
+      setSelectedCodes([]);
+    } finally {
+      setRoleLoading(false);
     }
   };
 
@@ -117,33 +176,38 @@ export default function PermissionsPage() {
   };
 
   const save = async () => {
-    setSaving(true);
-    setError("");
+    if (!selectedRole || saving) return;
 
     try {
+      setSaving(true);
+      setError("");
+
       const data = await apiRequest(
         `/authorization/roles/${selectedRole}/permissions/`,
         {
           method: "POST",
+          authenticated: true,
           body: {
             permission_codes: selectedCodes,
           },
         }
       );
 
-      setSelectedCodes(
-        (data.permissions || []).map((p) => p.code)
-      );
+      const updatedCodes = (data.permissions || [])
+        .map((permission) => permission.code)
+        .filter(Boolean);
+
+      setSelectedCodes(updatedCodes);
 
       setRoles((old) =>
-        old.map((r) =>
-          r.id === selectedRole
-            ? { ...r, ...data }
-            : r
+        old.map((role) =>
+          String(role.id) === String(selectedRole)
+            ? { ...role, ...data }
+            : role
         )
       );
-    } catch (e) {
-      setError(errText(e));
+    } catch (err) {
+      setError(errText(err));
     } finally {
       setSaving(false);
     }
@@ -151,93 +215,113 @@ export default function PermissionsPage() {
 
   const create = async (e) => {
     e.preventDefault();
-    setSaving(true);
-    setError("");
+
+    if (saving) return;
+
+    const payload = {
+      name: form.name.trim(),
+      code: form.code.trim().toLowerCase(),
+      description: form.description.trim(),
+      is_active: form.is_active,
+    };
+
+    if (!payload.name || !payload.code) {
+      setFormError("Role name and unique code are required.");
+      return;
+    }
 
     try {
-      const data = await apiRequest(
-        "/authorization/roles/",
-        {
-          method: "POST",
-          body: form,
-        }
-      );
+      setSaving(true);
+      setFormError("");
+      setError("");
+
+      const data = await apiRequest("/authorization/roles/", {
+        method: "POST",
+        authenticated: true,
+        body: payload,
+      });
 
       setRoles((old) => [...old, data]);
       setShowModal(false);
+      setForm(EMPTY_FORM);
 
-      setForm({
-        name: "",
-        code: "",
-        description: "",
-        is_active: true,
-      });
-
-      openRole(data);
-    } catch (e) {
-      setError(errText(e));
+      await openRole(data);
+    } catch (err) {
+      setFormError(errText(err));
     } finally {
       setSaving(false);
     }
   };
 
   const remove = async (role) => {
-    if (
-      role.is_system_role ||
-      !confirm(`Delete role "${role.name}"?`)
-    ) {
-      return;
-    }
+    if (role.is_system_role || saving) return;
 
-    setSaving(true);
+    const confirmed = window.confirm(
+      `Delete role "${role.name}"? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
 
     try {
-      await apiRequest(
-        `/authorization/roles/${role.id}/`,
-        {
-          method: "DELETE",
-        }
-      );
+      setSaving(true);
+      setError("");
+
+      await apiRequest(`/authorization/roles/${role.id}/`, {
+        method: "DELETE",
+        authenticated: true,
+      });
 
       setRoles((old) =>
-        old.filter((r) => r.id !== role.id)
+        old.filter((item) => String(item.id) !== String(role.id))
       );
 
-      if (selectedRole === role.id) {
+      if (String(selectedRole) === String(role.id)) {
         setSelectedRole("");
         setSelectedCodes([]);
       }
-    } catch (e) {
-      setError(errText(e));
+    } catch (err) {
+      setError(errText(err));
     } finally {
       setSaving(false);
     }
   };
 
   const patch = async (role, body) => {
-    setSaving(true);
+    if (saving) return;
 
     try {
+      setSaving(true);
+      setError("");
+
       const data = await apiRequest(
         `/authorization/roles/${role.id}/`,
         {
           method: "PATCH",
+          authenticated: true,
           body,
         }
       );
 
       setRoles((old) =>
-        old.map((r) =>
-          r.id === role.id
-            ? { ...r, ...data }
-            : r
+        old.map((item) =>
+          String(item.id) === String(role.id)
+            ? { ...item, ...data }
+            : item
         )
       );
-    } catch (e) {
-      setError(errText(e));
+    } catch (err) {
+      setError(errText(err));
     } finally {
       setSaving(false);
     }
+  };
+
+  const closeModal = () => {
+    if (saving) return;
+
+    setShowModal(false);
+    setForm(EMPTY_FORM);
+    setFormError("");
   };
 
   return (
@@ -256,16 +340,27 @@ export default function PermissionsPage() {
 
         <div className="flex gap-2">
           <button
+            type="button"
             onClick={load}
-            className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2.5 text-sm"
+            disabled={loading || saving}
+            className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm disabled:opacity-50"
           >
-            <RefreshCw size={16} />
+            <RefreshCw
+              size={16}
+              className={loading ? "animate-spin" : ""}
+            />
             Refresh
           </button>
 
           <button
-            onClick={() => setShowModal(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white"
+            type="button"
+            onClick={() => {
+              setForm(EMPTY_FORM);
+              setFormError("");
+              setShowModal(true);
+            }}
+            disabled={loading || saving}
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
           >
             <Plus size={17} />
             Add Role
@@ -274,11 +369,20 @@ export default function PermissionsPage() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          {error}
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <p>{error}</p>
+
+          <button
+            type="button"
+            onClick={() => setError("")}
+            aria-label="Dismiss error"
+          >
+            <X size={17} />
+          </button>
         </div>
       )}
 
+      {/* Backend information */}
       <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
         <p className="text-sm font-semibold text-blue-800">
           Backend-defined permissions
@@ -297,7 +401,7 @@ export default function PermissionsPage() {
           ["Total Roles", roles.length, LockKeyhole],
           [
             "Active Roles",
-            roles.filter((r) => r.is_active).length,
+            roles.filter((role) => role.is_active).length,
             Users,
           ],
         ].map(([title, value, Icon]) => (
@@ -320,17 +424,20 @@ export default function PermissionsPage() {
 
       {/* Roles */}
       <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-        <h2 className="font-bold text-gray-900">
-          Roles
-        </h2>
+        <h2 className="font-bold text-gray-900">Roles</h2>
 
         <p className="mt-1 text-xs text-gray-500">
           Select a role to manage its assigned permissions.
         </p>
 
         {loading ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-sm text-gray-400">
+            <Loader2 size={18} className="animate-spin" />
+            Loading roles...
+          </div>
+        ) : roles.length === 0 ? (
           <p className="py-8 text-center text-sm text-gray-400">
-            Loading...
+            No roles found.
           </p>
         ) : (
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -338,14 +445,16 @@ export default function PermissionsPage() {
               <div
                 key={role.id}
                 className={`rounded-xl border p-4 ${
-                  selectedRole === role.id
+                  String(selectedRole) === String(role.id)
                     ? "border-red-300 bg-red-50/50"
                     : "border-gray-100"
                 }`}
               >
                 <button
+                  type="button"
                   onClick={() => openRole(role)}
-                  className="w-full text-left"
+                  disabled={roleLoading || saving}
+                  className="w-full text-left disabled:opacity-60"
                 >
                   <div className="flex justify-between gap-2">
                     <b className="text-sm text-gray-900">
@@ -369,29 +478,37 @@ export default function PermissionsPage() {
                   </p>
                 </button>
 
-                <div className="mt-3 flex gap-3 border-t pt-3">
+                <div className="mt-3 flex gap-3 border-t border-gray-100 pt-3">
                   <button
+                    type="button"
                     onClick={() => openRole(role)}
-                    className="text-xs font-semibold text-red-600"
+                    disabled={roleLoading || saving}
+                    className="text-xs font-semibold text-red-600 disabled:opacity-50"
                   >
                     Manage access
                   </button>
 
                   <button
+                    type="button"
                     onClick={() =>
                       patch(role, {
                         is_active: !role.is_active,
                       })
                     }
-                    className="ml-auto text-xs text-gray-600"
+                    disabled={saving}
+                    className="ml-auto text-xs text-gray-600 disabled:opacity-50"
                   >
                     {role.is_active ? "Deactivate" : "Activate"}
                   </button>
 
                   {!role.is_system_role && (
                     <button
+                      type="button"
                       onClick={() => remove(role)}
-                      className="text-gray-400 hover:text-red-600"
+                      disabled={saving}
+                      title="Delete role"
+                      aria-label={`Delete ${role.name} role`}
+                      className="text-gray-400 hover:text-red-600 disabled:opacity-50"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -418,7 +535,8 @@ export default function PermissionsPage() {
             </div>
 
             <button
-              disabled={saving}
+              type="button"
+              disabled={saving || roleLoading}
               onClick={save}
               className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
             >
@@ -426,75 +544,87 @@ export default function PermissionsPage() {
             </button>
           </div>
 
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search
-                size={17}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search permissions..."
-                className="w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm"
-              />
+          {roleLoading ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-400">
+              <Loader2 size={18} className="animate-spin" />
+              Loading role permissions...
             </div>
+          ) : (
+            <>
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search
+                    size={17}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
 
-            <select
-              value={moduleFilter}
-              onChange={(e) => setModuleFilter(e.target.value)}
-              className="rounded-xl border bg-white px-3 py-2.5 text-sm"
-            >
-              <option>All</option>
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search permissions..."
+                    className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-red-400"
+                  />
+                </div>
 
-              {modules.map((module) => (
-                <option key={module}>{module}</option>
-              ))}
-            </select>
-          </div>
+                <select
+                  value={moduleFilter}
+                  onChange={(e) => setModuleFilter(e.target.value)}
+                  className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-red-400"
+                >
+                  <option value="All">All Modules</option>
 
-          <div className="mt-4 divide-y rounded-xl border">
-            {filtered.map((permission) => (
-              <label
-                key={permission.code}
-                className="flex cursor-pointer items-start gap-3 p-4 hover:bg-gray-50"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedCodes.includes(permission.code)}
-                  onChange={() => toggle(permission.code)}
-                  className="mt-1 accent-red-600"
-                />
+                  {modules.map((module) => (
+                    <option key={module} value={module}>
+                      {module}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                <span className="min-w-0 flex-1">
-                  <b className="block text-sm text-gray-800">
-                    {permission.name}
-                  </b>
+              <div className="mt-4 divide-y rounded-xl border border-gray-100">
+                {filtered.map((permission) => (
+                  <label
+                    key={permission.code}
+                    className="flex cursor-pointer items-start gap-3 p-4 hover:bg-gray-50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedCodes.includes(permission.code)}
+                      onChange={() => toggle(permission.code)}
+                      disabled={saving}
+                      className="mt-1 accent-red-600"
+                    />
 
-                  <code className="mt-1 block text-xs text-gray-500">
-                    {permission.code}
-                  </code>
+                    <span className="min-w-0 flex-1">
+                      <b className="block text-sm text-gray-800">
+                        {permission.name}
+                      </b>
 
-                  {permission.description && (
-                    <span className="mt-1 block text-xs text-gray-400">
-                      {permission.description}
+                      <code className="mt-1 block text-xs text-gray-500">
+                        {permission.code}
+                      </code>
+
+                      {permission.description && (
+                        <span className="mt-1 block text-xs text-gray-400">
+                          {permission.description}
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
 
-                <span className="rounded-lg bg-gray-100 px-2 py-1 text-xs">
-                  {permission.module || "General"}
-                </span>
-              </label>
-            ))}
+                    <span className="rounded-lg bg-gray-100 px-2 py-1 text-xs">
+                      {permission.module || "General"}
+                    </span>
+                  </label>
+                ))}
 
-            {!filtered.length && (
-              <p className="p-8 text-center text-sm text-gray-400">
-                No permissions found.
-              </p>
-            )}
-          </div>
+                {!filtered.length && (
+                  <p className="p-8 text-center text-sm text-gray-400">
+                    No permissions found.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
         </section>
       )}
 
@@ -519,19 +649,21 @@ export default function PermissionsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search permissions..."
-              className="w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm"
+              className="w-full rounded-xl border border-gray-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-red-400"
             />
           </div>
 
           <select
             value={moduleFilter}
             onChange={(e) => setModuleFilter(e.target.value)}
-            className="rounded-xl border bg-white px-3 py-2.5 text-sm"
+            className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-red-400"
           >
-            <option>All</option>
+            <option value="All">All Modules</option>
 
             {modules.map((module) => (
-              <option key={module}>{module}</option>
+              <option key={module} value={module}>
+                {module}
+              </option>
             ))}
           </select>
         </div>
@@ -562,6 +694,19 @@ export default function PermissionsPage() {
                   </td>
                 </tr>
               ))}
+
+              {!filtered.length && (
+                <tr>
+                  <td
+                    colSpan={3}
+                    className="px-4 py-10 text-center text-sm text-gray-400"
+                  >
+                    {loading
+                      ? "Loading permissions..."
+                      : "No permissions found."}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -575,24 +720,37 @@ export default function PermissionsPage() {
             className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold">
+              <h3 className="text-lg font-bold text-gray-900">
                 Create Role
               </h3>
 
               <button
                 type="button"
-                onClick={() => setShowModal(false)}
+                disabled={saving}
+                onClick={closeModal}
+                aria-label="Close modal"
+                className="text-gray-500 hover:text-gray-900 disabled:opacity-50"
               >
                 <X size={20} />
               </button>
             </div>
 
+            {formError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                {formError}
+              </div>
+            )}
+
             <div>
-              <label className="mb-1 block text-sm">
+              <label
+                htmlFor="role-name"
+                className="mb-1 block text-sm font-medium text-gray-700"
+              >
                 Role name
               </label>
 
               <input
+                id="role-name"
                 required
                 maxLength={100}
                 value={form.name}
@@ -600,17 +758,23 @@ export default function PermissionsPage() {
                   setForm({ ...form, name: e.target.value })
                 }
                 className={inputClass}
+                placeholder="Catalog Manager"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-sm">
+              <label
+                htmlFor="role-code"
+                className="mb-1 block text-sm font-medium text-gray-700"
+              >
                 Unique code
               </label>
 
               <input
+                id="role-code"
                 required
                 maxLength={50}
+                pattern="[a-zA-Z0-9_-]+"
                 value={form.code}
                 onChange={(e) =>
                   setForm({ ...form, code: e.target.value })
@@ -618,14 +782,23 @@ export default function PermissionsPage() {
                 placeholder="catalog_manager"
                 className={inputClass}
               />
+
+              <p className="mt-1 text-xs text-gray-400">
+                Use letters, numbers, underscores or hyphens.
+              </p>
             </div>
 
             <div>
-              <label className="mb-1 block text-sm">
+              <label
+                htmlFor="role-description"
+                className="mb-1 block text-sm font-medium text-gray-700"
+              >
                 Description
               </label>
 
               <textarea
+                id="role-description"
+                rows={3}
                 value={form.description}
                 onChange={(e) =>
                   setForm({
@@ -634,10 +807,11 @@ export default function PermissionsPage() {
                   })
                 }
                 className={inputClass}
+                placeholder="Describe the role responsibilities..."
               />
             </div>
 
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-sm text-gray-700">
               <input
                 type="checkbox"
                 checked={form.is_active}
@@ -647,6 +821,7 @@ export default function PermissionsPage() {
                     is_active: e.target.checked,
                   })
                 }
+                className="accent-red-600"
               />
               Active
             </label>
@@ -654,16 +829,21 @@ export default function PermissionsPage() {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setShowModal(false)}
-                className="rounded-xl border px-4 py-2 text-sm"
+                disabled={saving}
+                onClick={closeModal}
+                className="rounded-xl border border-gray-200 px-4 py-2 text-sm disabled:opacity-50"
               >
                 Cancel
               </button>
 
               <button
+                type="submit"
                 disabled={saving}
-                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white"
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
+                {saving && (
+                  <Loader2 size={15} className="animate-spin" />
+                )}
                 {saving ? "Creating..." : "Create Role"}
               </button>
             </div>

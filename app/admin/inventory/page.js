@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -12,24 +11,19 @@ import {
   Plus,
   Minus,
   Eye,
-  Warehouse,
   RefreshCw,
   Loader2,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
+const PAGE_SIZE = 100;
+
 const getStatus = (item) => {
   const status = item.stock_status;
 
-  if (status === "OUT_OF_STOCK" || item.is_out_of_stock) {
-    return "Out of Stock";
-  }
-
-  if (status === "LOW_STOCK" || item.is_low_stock) {
-    return "Low Stock";
-  }
-
-  if (status === "INACTIVE") return "Inactive";
+  if (status === "OUT_OF_STOCK" || item.is_out_of_stock) return "Out of Stock";
+  if (status === "LOW_STOCK" || item.is_low_stock) return "Low Stock";
+  if (status === "INACTIVE" || item.is_active === false) return "Inactive";
   if (status === "UNTRACKED") return "Untracked";
 
   return "In Stock";
@@ -68,6 +62,7 @@ function StatCard({ title, value, description, icon: Icon, color }) {
 
 export default function InventoryPage() {
   const [inventory, setInventory] = useState([]);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [loading, setLoading] = useState(true);
@@ -85,46 +80,79 @@ export default function InventoryPage() {
       setError("");
 
       const params = new URLSearchParams({
-        page_size: "100",
+        page: "1",
+        page_size: String(PAGE_SIZE),
         ordering: "-updated_at",
       });
 
-      if (search.trim()) params.set("search", search.trim());
+      if (search.trim()) {
+        params.set("search", search.trim());
+      }
 
       if (statusFilter !== "All") {
         const statusMap = {
           "In Stock": "IN_STOCK",
           "Low Stock": "LOW_STOCK",
           "Out of Stock": "OUT_OF_STOCK",
+          Inactive: "INACTIVE",
+          Untracked: "UNTRACKED",
         };
 
-        if (statusMap[statusFilter]) {
-          params.set("stock_status", statusMap[statusFilter]);
+        params.set("stock_status", statusMap[statusFilter]);
+      }
+
+      const firstResponse = await apiRequest(
+        `/inventory/?${params.toString()}`,
+        { method: "GET", authenticated: true }
+      );
+
+      const firstResults = extractResults(firstResponse);
+      const count = Number(firstResponse?.count);
+
+      let allResults = [...firstResults];
+
+      if (Number.isFinite(count) && count > firstResults.length) {
+        const totalPages = Math.ceil(count / PAGE_SIZE);
+
+        for (let page = 2; page <= totalPages; page += 1) {
+          const pageParams = new URLSearchParams(params);
+          pageParams.set("page", String(page));
+
+          const response = await apiRequest(
+            `/inventory/?${pageParams.toString()}`,
+            { method: "GET", authenticated: true }
+          );
+
+          allResults = [...allResults, ...extractResults(response)];
         }
       }
 
-      const data = await apiRequest(
-        `/inventory/?${params.toString()}`
+      setInventory(allResults);
+      setTotalRecords(
+        Number.isFinite(count) ? count : allResults.length
       );
-
-      setInventory(extractResults(data));
     } catch (err) {
       setError(getErrorMessage(err));
       setInventory([]);
+      setTotalRecords(0);
     } finally {
       setLoading(false);
     }
   }, [search, statusFilter]);
 
   useEffect(() => {
-    fetchInventory();
+    const timer = setTimeout(() => {
+      fetchInventory();
+    }, 350);
+
+    return () => clearTimeout(timer);
   }, [fetchInventory]);
 
   const stats = useMemo(() => {
     return {
-      totalProducts: inventory.length,
+      totalProducts: totalRecords,
       totalUnits: inventory.reduce(
-        (sum, item) => sum + (item.available_quantity || 0),
+        (sum, item) => sum + Number(item.available_quantity || 0),
         0
       ),
       lowStock: inventory.filter(
@@ -134,13 +162,19 @@ export default function InventoryPage() {
         (item) => getStatus(item) === "Out of Stock"
       ).length,
     };
-  }, [inventory]);
+  }, [inventory, totalRecords]);
 
   const openAdjustment = (item, type) => {
     setAdjustmentItem(item);
     setAdjustmentType(type);
     setQuantity("");
     setReason(type === "Stock In" ? "New Stock" : "Damaged Stock");
+  };
+
+  const closeAdjustment = () => {
+    if (submitting) return;
+    setAdjustmentItem(null);
+    setQuantity("");
   };
 
   const handleAdjustment = async (e) => {
@@ -155,7 +189,7 @@ export default function InventoryPage() {
 
     if (
       adjustmentType === "Stock Out" &&
-      amount > adjustmentItem.available_quantity
+      amount > Number(adjustmentItem.available_quantity || 0)
     ) {
       alert("Stock Out quantity cannot exceed available stock.");
       return;
@@ -164,29 +198,35 @@ export default function InventoryPage() {
     try {
       setSubmitting(true);
 
-      const endpoint =
-        adjustmentType === "Stock In"
-          ? `/inventory/${adjustmentItem.id}/stock-in/`
-          : `/inventory/${adjustmentItem.id}/stock-out/`;
+      const isStockIn = adjustmentType === "Stock In";
+
+      const endpoint = isStockIn
+        ? `/inventory/${adjustmentItem.id}/stock-in/`
+        : `/inventory/${adjustmentItem.id}/stock-out/`;
+
+      const movementType = isStockIn
+        ? reason === "Customer Return"
+          ? "RETURN"
+          : "STOCK_IN"
+        : reason === "Damaged Stock"
+          ? "DAMAGE"
+          : "STOCK_OUT";
 
       const payload = {
         quantity: amount,
-        movement_type: "STOCK_IN",
+        movement_type: movementType,
         reason,
       };
 
-      if (adjustmentType === "Stock Out") {
-        payload.movement_type =
-          reason === "Damaged Stock" ? "DAMAGE" : "STOCK_OUT";
-      }
-
       await apiRequest(endpoint, {
         method: "POST",
+        authenticated: true,
         body: payload,
       });
 
       setAdjustmentItem(null);
       setQuantity("");
+
       await fetchInventory();
 
       alert("Inventory updated successfully.");
@@ -236,7 +276,7 @@ export default function InventoryPage() {
         <StatCard
           title="Inventory Records"
           value={stats.totalProducts}
-          description="Records returned by the API"
+          description="Total records matching the current filters"
           icon={Package}
           color="bg-blue-50 text-blue-600"
         />
@@ -250,14 +290,14 @@ export default function InventoryPage() {
         <StatCard
           title="Low Stock"
           value={stats.lowStock}
-          description="Records below reorder threshold"
+          description="Loaded records below reorder threshold"
           icon={AlertTriangle}
           color="bg-amber-50 text-amber-600"
         />
         <StatCard
           title="Out of Stock"
           value={stats.outOfStock}
-          description="Records with zero available stock"
+          description="Loaded records with zero available stock"
           icon={XCircle}
           color="bg-red-50 text-red-600"
         />
@@ -337,6 +377,8 @@ export default function InventoryPage() {
               <option value="In Stock">In Stock</option>
               <option value="Low Stock">Low Stock</option>
               <option value="Out of Stock">Out of Stock</option>
+              <option value="Inactive">Inactive</option>
+              <option value="Untracked">Untracked</option>
             </select>
           </div>
         </div>
@@ -359,7 +401,10 @@ export default function InventoryPage() {
               {loading ? (
                 <tr>
                   <td colSpan="7" className="px-5 py-14 text-center">
-                    <Loader2 className="mx-auto animate-spin text-red-500" size={28} />
+                    <Loader2
+                      className="mx-auto animate-spin text-red-500"
+                      size={28}
+                    />
                     <p className="mt-3 text-sm text-gray-500">
                       Loading inventory...
                     </p>
@@ -373,7 +418,10 @@ export default function InventoryPage() {
                     const variant = item.variant_detail || {};
 
                     return (
-                      <tr key={item.id} className="transition hover:bg-gray-50/70">
+                      <tr
+                        key={item.id}
+                        className="transition hover:bg-gray-50/70"
+                      >
                         <td className="px-5 py-4">
                           <p className="text-sm font-semibold text-gray-900">
                             {product.name || product.title || "Product"}
@@ -448,7 +496,10 @@ export default function InventoryPage() {
                   {inventory.length === 0 && (
                     <tr>
                       <td colSpan="7" className="px-5 py-14 text-center">
-                        <Package size={35} className="mx-auto text-gray-300" />
+                        <Package
+                          size={35}
+                          className="mx-auto text-gray-300"
+                        />
                         <p className="mt-3 font-semibold text-gray-700">
                           No inventory records found
                         </p>
@@ -474,12 +525,14 @@ export default function InventoryPage() {
                   {adjustmentType}
                 </h3>
                 <p className="mt-1 text-xs text-gray-500">
-                  {(adjustmentItem.product_detail || {}).name || "Selected product"}
+                  {(adjustmentItem.product_detail || {}).name ||
+                    (adjustmentItem.product_detail || {}).title ||
+                    "Selected product"}
                 </p>
               </div>
 
               <button
-                onClick={() => setAdjustmentItem(null)}
+                onClick={closeAdjustment}
                 disabled={submitting}
                 className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
               >
@@ -489,9 +542,11 @@ export default function InventoryPage() {
 
             <form onSubmit={handleAdjustment} className="space-y-4">
               <div className="rounded-xl bg-gray-50 p-4">
-                <p className="text-xs text-gray-500">Current Available Stock</p>
+                <p className="text-xs text-gray-500">
+                  Current Available Stock
+                </p>
                 <p className="mt-1 text-2xl font-bold text-gray-900">
-                  {adjustmentItem.available_quantity} units
+                  {adjustmentItem.available_quantity ?? 0} units
                 </p>
               </div>
 
@@ -502,9 +557,10 @@ export default function InventoryPage() {
                 <select
                   value={adjustmentType}
                   onChange={(e) => {
-                    setAdjustmentType(e.target.value);
+                    const nextType = e.target.value;
+                    setAdjustmentType(nextType);
                     setReason(
-                      e.target.value === "Stock In"
+                      nextType === "Stock In"
                         ? "New Stock"
                         : "Damaged Stock"
                     );
@@ -560,7 +616,7 @@ export default function InventoryPage() {
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setAdjustmentItem(null)}
+                  onClick={closeAdjustment}
                   disabled={submitting}
                   className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
                 >
@@ -576,7 +632,9 @@ export default function InventoryPage() {
                       : "bg-red-600 hover:bg-red-700"
                   }`}
                 >
-                  {submitting && <Loader2 size={16} className="animate-spin" />}
+                  {submitting && (
+                    <Loader2 size={16} className="animate-spin" />
+                  )}
                   Confirm Adjustment
                 </button>
               </div>

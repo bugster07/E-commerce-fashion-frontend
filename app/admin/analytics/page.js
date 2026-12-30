@@ -1,9 +1,7 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  TrendingUp,
   IndianRupee,
   ShoppingBag,
   Users,
@@ -20,34 +18,55 @@ import { apiRequest } from "@/lib/api";
 
 const ORDERS_API = "orders/admin/";
 const PRODUCTS_API = "catalog/products/";
+const PAGE_SIZE = 100;
 
-const money = (value, currency = "INR") =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(Number(value) || 0);
+const money = (value, currency = "INR") => {
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(Number(value) || 0);
+  } catch {
+    return `${currency} ${Number(value) || 0}`;
+  }
+};
+
+const getData = (response) => response?.data ?? response;
 
 const getList = (response) => {
-  if (Array.isArray(response)) return response;
-  return response?.results || response?.data?.results || response?.data || [];
+  const data = getData(response);
+
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.results)) return data.results;
+
+  return [];
+};
+
+const getCount = (response) => {
+  const data = getData(response);
+  const count = Number(data?.count);
+
+  return Number.isFinite(count) ? count : null;
 };
 
 const getError = (error) =>
-  error?.message || "Unable to load analytics data.";
+  error?.detail ||
+  error?.message ||
+  error?.error ||
+  "Unable to load analytics data.";
 
-const formatMonth = (date) =>
-  date.toLocaleDateString("en-IN", { month: "short" });
+const getLocalDateString = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
 
-const getYearRange = () => {
-  const year = new Date().getFullYear();
-  return {
-    from: `${year}-01-01`,
-    to: `${year}-12-31`,
-  };
+  return `${year}-${month}-${day}`;
 };
 
 const downloadCSV = (orders) => {
+  if (!orders.length) return;
+
   const headers = [
     "Order Number",
     "Order Date",
@@ -68,12 +87,11 @@ const downloadCSV = (orders) => {
     order.currency,
   ]);
 
+  const escapeCSV = (value) =>
+    `"${String(value ?? "").replaceAll('"', '""')}"`;
+
   const csv = [headers, ...rows]
-    .map((row) =>
-      row
-        .map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`)
-        .join(",")
-    )
+    .map((row) => row.map(escapeCSV).join(","))
     .join("\n");
 
   const blob = new Blob(["\uFEFF" + csv], {
@@ -85,18 +103,28 @@ const downloadCSV = (orders) => {
 
   anchor.href = url;
   anchor.download = "styla-analytics-orders.csv";
+  document.body.appendChild(anchor);
   anchor.click();
+  anchor.remove();
 
   URL.revokeObjectURL(url);
 };
 
-function EmptyAnalytics({ icon: Icon = BarChart3, title, description }) {
+function EmptyAnalytics({
+  icon: Icon = BarChart3,
+  title,
+  description,
+}) {
   return (
     <div className="flex min-h-[190px] flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-gray-50 px-5 text-center">
       <div className="rounded-xl bg-white p-3 text-gray-400 shadow-sm">
         <Icon size={23} />
       </div>
-      <h3 className="mt-3 text-sm font-semibold text-gray-700">{title}</h3>
+
+      <h3 className="mt-3 text-sm font-semibold text-gray-700">
+        {title}
+      </h3>
+
       <p className="mt-1 max-w-sm text-xs leading-5 text-gray-500">
         {description}
       </p>
@@ -107,54 +135,149 @@ function EmptyAnalytics({ icon: Icon = BarChart3, title, description }) {
 export default function AnalyticsPage() {
   const [orders, setOrders] = useState([]);
   const [productCount, setProductCount] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [productError, setProductError] = useState("");
+
   const [period, setPeriod] = useState("year");
   const [loadedCount, setLoadedCount] = useState(0);
+  const [totalAvailableOrders, setTotalAvailableOrders] = useState(null);
+
+  const fetchAllOrders = async (dateFrom, dateTo) => {
+    const firstQuery = new URLSearchParams({
+      page: "1",
+      page_size: String(PAGE_SIZE),
+      date_from: dateFrom,
+      date_to: dateTo,
+      ordering: "-placed_at",
+    });
+
+    const firstResponse = await apiRequest(
+      `${ORDERS_API}?${firstQuery.toString()}`,
+      {
+        method: "GET",
+        authenticated: true,
+      }
+    );
+
+    const firstOrders = getList(firstResponse);
+    const totalCount = getCount(firstResponse);
+
+    if (totalCount === null || firstOrders.length === 0) {
+      return {
+        orders: firstOrders,
+        totalCount: totalCount ?? firstOrders.length,
+      };
+    }
+
+    const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+
+    if (totalPages <= 1) {
+      return {
+        orders: firstOrders,
+        totalCount,
+      };
+    }
+
+    const remainingRequests = [];
+
+    for (let page = 2; page <= totalPages; page += 1) {
+      const query = new URLSearchParams({
+        page: String(page),
+        page_size: String(PAGE_SIZE),
+        date_from: dateFrom,
+        date_to: dateTo,
+        ordering: "-placed_at",
+      });
+
+      remainingRequests.push(
+        apiRequest(`${ORDERS_API}?${query.toString()}`, {
+          method: "GET",
+          authenticated: true,
+        })
+      );
+    }
+
+    const remainingResponses = await Promise.all(remainingRequests);
+
+    const remainingOrders = remainingResponses.flatMap((response) =>
+      getList(response)
+    );
+
+    return {
+      orders: [...firstOrders, ...remainingOrders],
+      totalCount,
+    };
+  };
 
   const fetchAnalytics = useCallback(async () => {
     setLoading(true);
     setError("");
+    setProductError("");
 
     try {
       const now = new Date();
-      const year = now.getFullYear();
 
       let dateFrom;
       let dateTo;
 
       if (period === "year") {
+        const year = now.getFullYear();
+
         dateFrom = `${year}-01-01`;
         dateTo = `${year}-12-31`;
       } else {
-        const start = new Date();
+        const start = new Date(now);
         start.setDate(start.getDate() - 29);
-        dateFrom = start.toISOString().slice(0, 10);
-        dateTo = now.toISOString().slice(0, 10);
+
+        dateFrom = getLocalDateString(start);
+        dateTo = getLocalDateString(now);
       }
 
-      const [ordersResponse, productsResponse] = await Promise.all([
-        apiRequest(
-          `${ORDERS_API}?page_size=100&date_from=${dateFrom}&date_to=${dateTo}&ordering=-placed_at`
-        ),
-        apiRequest(`${PRODUCTS_API}?page_size=1`),
+      const ordersPromise = fetchAllOrders(dateFrom, dateTo);
+
+      const productsPromise = apiRequest(
+        `${PRODUCTS_API}?page_size=1`,
+        {
+          method: "GET",
+          authenticated: true,
+        }
+      );
+
+      const [ordersResult, productsResult] = await Promise.allSettled([
+        ordersPromise,
+        productsPromise,
       ]);
 
-      const orderList = getList(ordersResponse);
+      if (ordersResult.status === "fulfilled") {
+        const result = ordersResult.value;
 
-      setOrders(orderList);
-      setLoadedCount(orderList.length);
+        setOrders(result.orders);
+        setLoadedCount(result.orders.length);
+        setTotalAvailableOrders(result.totalCount);
+      } else {
+        throw ordersResult.reason;
+      }
 
-      const productTotal =
-        productsResponse?.count ??
-        productsResponse?.data?.count ??
-        null;
+      if (productsResult.status === "fulfilled") {
+        const total = getCount(productsResult.value);
 
-      setProductCount(productTotal);
+        setProductCount(total);
+        setProductError(
+          total === null
+            ? "Product count is not available in the API response."
+            : ""
+        );
+      } else {
+        setProductCount(null);
+        setProductError(getError(productsResult.reason));
+      }
     } catch (err) {
       setError(getError(err));
       setOrders([]);
       setLoadedCount(0);
+      setTotalAvailableOrders(null);
     } finally {
       setLoading(false);
     }
@@ -172,10 +295,12 @@ export default function AnalyticsPage() {
         )
     );
 
-    // Never add monetary values across currencies. This headline is INR-only.
+    // INR headline only. Never combine values from different currencies.
     const inrOrders = validOrders.filter(
-      (order) => String(order.currency || "").toUpperCase() === "INR"
+      (order) =>
+        String(order.currency || "").toUpperCase() === "INR"
     );
+
     const totalOrderValue = inrOrders.reduce(
       (sum, order) => sum + Number(order.grand_total || 0),
       0
@@ -187,55 +312,102 @@ export default function AnalyticsPage() {
         .filter(Boolean)
     );
 
-    const monthly = Array.from({ length: 12 }, (_, index) => {
-      const date = new Date(new Date().getFullYear(), index, 1);
+    let chartData = [];
 
-      const monthOrders = orders.filter((order) => {
-        if (!order.placed_at) return false;
+    if (period === "year") {
+      chartData = Array.from({ length: 12 }, (_, index) => {
+        const date = new Date(new Date().getFullYear(), index, 1);
 
-        const orderDate = new Date(order.placed_at);
+        const monthOrders = orders.filter((order) => {
+          if (!order.placed_at) return false;
 
-        return (
-          orderDate.getFullYear() === date.getFullYear() &&
-          orderDate.getMonth() === date.getMonth()
-        );
+          const orderDate = new Date(order.placed_at);
+
+          return (
+            !Number.isNaN(orderDate.getTime()) &&
+            orderDate.getFullYear() === date.getFullYear() &&
+            orderDate.getMonth() === date.getMonth()
+          );
+        });
+
+        const monthValue = monthOrders
+          .filter(
+            (order) =>
+              String(order.currency || "").toUpperCase() === "INR" &&
+              !["CANCELLED", "EXPIRED"].includes(
+                String(order.status || "").toUpperCase()
+              )
+          )
+          .reduce(
+            (sum, order) => sum + Number(order.grand_total || 0),
+            0
+          );
+
+        return {
+          label: date.toLocaleDateString("en-IN", {
+            month: "short",
+          }),
+          orders: monthOrders.length,
+          value: monthValue,
+        };
       });
+    } else {
+      const today = new Date();
 
-      const monthValue = monthOrders
-        .filter(
-          (order) =>
-            String(order.currency || "").toUpperCase() === "INR" &&
-            !["CANCELLED", "EXPIRED"].includes(
-              String(order.status || "").toUpperCase()
-            )
-        )
-        .reduce(
-          (sum, order) => sum + Number(order.grand_total || 0),
-          0
-        );
+      chartData = Array.from({ length: 30 }, (_, index) => {
+        const date = new Date(today);
+        date.setDate(today.getDate() - (29 - index));
 
-      return {
-        month: formatMonth(date),
-        orders: monthOrders.length,
-        value: monthValue,
-      };
-    });
+        const dayOrders = orders.filter((order) => {
+          if (!order.placed_at) return false;
+
+          const orderDate = new Date(order.placed_at);
+
+          return (
+            !Number.isNaN(orderDate.getTime()) &&
+            getLocalDateString(orderDate) === getLocalDateString(date)
+          );
+        });
+
+        const dayValue = dayOrders
+          .filter(
+            (order) =>
+              String(order.currency || "").toUpperCase() === "INR" &&
+              !["CANCELLED", "EXPIRED"].includes(
+                String(order.status || "").toUpperCase()
+              )
+          )
+          .reduce(
+            (sum, order) => sum + Number(order.grand_total || 0),
+            0
+          );
+
+        return {
+          label: date.toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+          }),
+          orders: dayOrders.length,
+          value: dayValue,
+        };
+      });
+    }
 
     return {
       totalOrderValue,
       orderCount: orders.length,
       customerCount: customers.size,
-      monthly,
+      chartData,
     };
-  }, [orders]);
+  }, [orders, period]);
 
   const maxValue = Math.max(
-    ...analytics.monthly.map((item) => item.value),
+    ...analytics.chartData.map((item) => item.value),
     1
   );
 
   const maxOrders = Math.max(
-    ...analytics.monthly.map((item) => item.orders),
+    ...analytics.chartData.map((item) => item.orders),
     1
   );
 
@@ -243,13 +415,14 @@ export default function AnalyticsPage() {
     {
       title: "Total Order Value",
       value: money(analytics.totalOrderValue),
-      subtitle: "INR orders only; excludes cancelled and expired orders",
+      subtitle:
+        "INR orders only; excludes cancelled and expired orders",
       icon: IndianRupee,
     },
     {
       title: "Total Orders",
       value: analytics.orderCount.toLocaleString("en-IN"),
-      subtitle: "Orders returned by the API",
+      subtitle: "Orders returned for the selected period",
       icon: ShoppingBag,
     },
     {
@@ -280,7 +453,8 @@ export default function AnalyticsPage() {
           </h1>
 
           <p className="mt-2 text-sm text-gray-500">
-            Order activity snapshot from the available admin order and catalog APIs. This is not a consolidated platform analytics feed.
+            Order activity snapshot from the available admin order and
+            catalog APIs. This is not a consolidated platform analytics feed.
           </p>
         </div>
 
@@ -293,7 +467,7 @@ export default function AnalyticsPage() {
 
             <select
               value={period}
-              onChange={(e) => setPeriod(e.target.value)}
+              onChange={(event) => setPeriod(event.target.value)}
               className="rounded-xl border border-gray-200 bg-white py-2.5 pl-9 pr-4 text-sm font-medium text-gray-700 outline-none focus:border-red-400"
             >
               <option value="year">This Year</option>
@@ -329,9 +503,9 @@ export default function AnalyticsPage() {
       {/* API notice */}
       <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
         <strong>Live order data:</strong> Figures are calculated from the
-        Admin Orders API. The API currently returns a maximum of 100 orders
-        per request, so totals represent the loaded records, not necessarily
-        the complete platform history.
+        Admin Orders API. Orders are fetched using pagination with a
+        maximum page size of 100. Figures represent the records returned
+        for the selected period.
       </div>
 
       {error && (
@@ -345,6 +519,12 @@ export default function AnalyticsPage() {
           >
             Try again
           </button>
+        </div>
+      )}
+
+      {productError && (
+        <div className="rounded-xl border border-orange-100 bg-orange-50 p-3 text-sm text-orange-700">
+          Product count unavailable: {productError}
         </div>
       )}
 
@@ -389,7 +569,9 @@ export default function AnalyticsPage() {
             </h2>
 
             <p className="mt-1 text-sm text-gray-500">
-              Monthly order value and order count
+              {period === "year"
+                ? "Monthly order value and order count"
+                : "Daily order value and order count"}
             </p>
           </div>
 
@@ -412,11 +594,15 @@ export default function AnalyticsPage() {
           </div>
         ) : (
           <>
-            <div className="mt-8 flex h-64 items-end gap-2 border-b border-gray-100 pb-2 sm:gap-4">
-              {analytics.monthly.map((item) => (
+            <div
+              className={`mt-8 flex h-64 items-end border-b border-gray-100 pb-2 ${
+                period === "year" ? "gap-2 sm:gap-4" : "gap-1"
+              }`}
+            >
+              {analytics.chartData.map((item, index) => (
                 <div
-                  key={item.month}
-                  className="flex h-full min-w-0 flex-1 items-end justify-center gap-1"
+                  key={`${item.label}-${index}`}
+                  className="flex h-full min-w-0 flex-1 items-end justify-center gap-0.5"
                 >
                   <div
                     title={`Order value: ${money(item.value)}`}
@@ -439,15 +625,29 @@ export default function AnalyticsPage() {
               ))}
             </div>
 
-            <div className="mt-3 flex justify-between gap-1">
-              {analytics.monthly.map((item) => (
-                <span
-                  key={item.month}
-                  className="flex-1 text-center text-[10px] text-gray-400 sm:text-xs"
-                >
-                  {item.month}
-                </span>
-              ))}
+            <div
+              className={`mt-3 grid ${
+                period === "year"
+                  ? "grid-cols-12"
+                  : "grid-cols-6 sm:grid-cols-10"
+              } gap-1`}
+            >
+              {analytics.chartData.map((item, index) => {
+                const showLabel =
+                  period === "year" ||
+                  index === 0 ||
+                  index === 29 ||
+                  index % 5 === 0;
+
+                return (
+                  <span
+                    key={`${item.label}-${index}`}
+                    className="text-center text-[10px] text-gray-400 sm:text-xs"
+                  >
+                    {showLabel ? item.label : ""}
+                  </span>
+                );
+              })}
             </div>
           </>
         )}
@@ -528,7 +728,15 @@ export default function AnalyticsPage() {
       <p className="text-xs text-gray-400">
         {loading
           ? "Loading records..."
-          : `Loaded ${loadedCount} orders${productCount !== null ? ` · ${productCount} products in catalog` : ""}. Export includes the currently loaded orders only.`}
+          : `Loaded ${loadedCount} orders${
+              totalAvailableOrders !== null
+                ? ` of ${totalAvailableOrders} matching records`
+                : ""
+            }${
+              productCount !== null
+                ? ` · ${productCount} products in catalog`
+                : ""
+            }. Export includes the currently loaded orders only.`}
       </p>
     </div>
   );
