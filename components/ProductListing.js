@@ -1,39 +1,72 @@
+
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { PRODUCTS, CATS } from "../lib/data";
 import { apiRequest } from "../lib/api";
-
-// Off by default: turn on only after detail, cart and wishlist use the API.
-const LIVE = process.env.NEXT_PUBLIC_LIVE_CATALOG === "true";
-
-async function fetchCatalog() {
-  const all = [];
-  for (let page = 1; page <= 10; page += 1) {
-    const data = await apiRequest(
-      `catalog/marketplace/products/?currency=INR&page=${page}&page_size=50`,
-      { authenticated: false }
-    );
-    all.push(...data.results);
-    if (!data.results.length || all.length >= data.total_count) break;
-  }
-  return all.map((p) => ({
-    id: p.id,
-    name: p.name,
-    brand: p.brand_name,
-    cat: p.category_name,
-    price: Number(p.price_summary?.min_price || 0),
-    image: p.primary_image_url,
-  }));
-}
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 
+const LIVE = process.env.NEXT_PUBLIC_LIVE_CATALOG === "true";
+const RECENT_SEARCH_KEY = "styla_recent_searches";
+
 const inr = (value = 0) =>
-  "₹" + Number(value).toLocaleString("en-IN");
+  "₹" + Number(value || 0).toLocaleString("en-IN");
+
+const getList = (response) => {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.results)) return response.results;
+  if (Array.isArray(response?.items)) return response.items;
+  return [];
+};
+
+const getImage = (product) => {
+  const image =
+    product?.primary_image_url ||
+    product?.image ||
+    product?.thumbnail ||
+    product?.images?.[0]?.image ||
+    product?.images?.[0]?.url;
+
+  return typeof image === "string" ? image : "";
+};
+
+const normalizeProduct = (product) => {
+  const priceSummary = product.price_summary || {};
+
+  return {
+    id: product.id,
+    name: product.name || product.title || "Product",
+    brand:
+      product.brand_name ||
+      product.brand?.name ||
+      product.brand ||
+      "STYLA",
+    cat:
+      product.category_name ||
+      product.category?.name ||
+      product.category ||
+      "Fashion",
+    price: Number(
+      priceSummary.min_price ??
+      product.sale_price ??
+      product.price ??
+      0
+    ),
+    mrp: Number(
+      priceSummary.max_mrp ??
+      product.mrp ??
+      product.compare_at_price ??
+      0
+    ),
+    image: getImage(product),
+    rating: product.rating ?? product.average_rating ?? null,
+    raw: product,
+  };
+};
 
 const getDiscount = (product) => {
   if (!product.mrp || product.mrp <= product.price) return 0;
@@ -43,10 +76,34 @@ const getDiscount = (product) => {
   );
 };
 
-const RECENT_SEARCH_KEY = "styla_recent_searches";
+async function fetchCatalog() {
+  const all = [];
+  let totalCount = Infinity;
 
-function ProductCard({ product, wish, onWish, onAdd }) {
+  for (let page = 1; page <= 20; page += 1) {
+    const data = await apiRequest(
+      `catalog/marketplace/products/?currency=INR&page=${page}&page_size=50`,
+      { authenticated: false }
+    );
+
+    const results = getList(data);
+    all.push(...results);
+
+    totalCount = Number(
+      data?.total_count ??
+      data?.count ??
+      totalCount
+    );
+
+    if (!results.length || all.length >= totalCount) break;
+  }
+
+  return all.map(normalizeProduct);
+};
+
+function ProductCard({ product, wish, onWish, onAdd, adding }) {
   const discount = getDiscount(product);
+  const isWishlisted = wish.includes(product.id);
 
   return (
     <article className="group min-w-0">
@@ -86,13 +143,13 @@ function ProductCard({ product, wish, onWish, onAdd }) {
           type="button"
           onClick={() => onWish(product.id)}
           aria-label={
-            wish.includes(product.id)
+            isWishlisted
               ? "Remove from wishlist"
               : "Add to wishlist"
           }
           className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-xl shadow transition hover:scale-110"
         >
-          {wish.includes(product.id) ? (
+          {isWishlisted ? (
             <span className="text-rose-500">♥</span>
           ) : (
             <span className="text-gray-500">♡</span>
@@ -101,10 +158,11 @@ function ProductCard({ product, wish, onWish, onAdd }) {
 
         <button
           type="button"
+          disabled={adding}
           onClick={() => onAdd(product.id)}
-          className="absolute bottom-0 left-0 right-0 translate-y-full bg-white/95 py-3 text-xs font-bold text-[#282C3F] transition group-hover:translate-y-0 hover:text-rose-600 max-sm:translate-y-0"
+          className="absolute bottom-0 left-0 right-0 translate-y-full bg-white/95 py-3 text-xs font-bold text-[#282C3F] transition group-hover:translate-y-0 hover:text-rose-600 disabled:opacity-50 max-sm:translate-y-0"
         >
-          ADD TO BAG
+          {adding ? "ADDING..." : "ADD TO BAG"}
         </button>
       </div>
 
@@ -154,48 +212,139 @@ export default function ProductListing() {
   const [maxPrice, setMaxPrice] = useState(0);
 
   const [wish, setWish] = useState([]);
-  const [bag, setBag] = useState({});
+  const [bagCount, setBagCount] = useState(0);
   const [isDark, setIsDark] = useState(false);
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [addingProductId, setAddingProductId] = useState(null);
 
-  // SEARCH DISCOVERY STATES
   const [searchFocused, setSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState([]);
   const [searchHistoryLoaded, setSearchHistoryLoaded] = useState(false);
 
   const [products, setProducts] = useState(LIVE ? [] : PRODUCTS);
-  const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(LIVE);
-  const categories = LIVE
-    ? ["All", ...new Set(products.map((p) => p.cat).filter(Boolean))]
-    : CATS;
+  const [loadError, setLoadError] = useState("");
+
+  const categories = useMemo(
+    () =>
+      LIVE
+        ? ["All", ...new Set(products.map((p) => p.cat).filter(Boolean))]
+        : CATS,
+    [products]
+  );
+
+  const maximumAvailablePrice = useMemo(
+    () =>
+      Math.max(
+        0,
+        ...products.map((product) => Number(product.price) || 0)
+      ),
+    [products]
+  );
+
+  // ---------------------------------------------
+  // FETCH LIVE CATALOG
+  // ---------------------------------------------
 
   useEffect(() => {
     if (!LIVE) return;
-    fetchCatalog()
-      .then(setProducts)
-      .catch((err) => setLoadError(err.message))
-      .finally(() => setLoading(false));
+
+    let active = true;
+
+    const loadProducts = async () => {
+      try {
+        setLoading(true);
+        setLoadError("");
+
+        const result = await fetchCatalog();
+
+        if (active) {
+          setProducts(result);
+          setMaxPrice(
+            Math.max(0, ...result.map((item) => item.price || 0))
+          );
+        }
+      } catch (error) {
+        console.error("Catalog fetch error:", error);
+
+        if (active) {
+          setLoadError(
+            error.message || "Unable to load products."
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadProducts();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const maximumAvailablePrice = Math.max(
-    0,
-    ...products.map((product) => Number(product.price) || 0)
-  );
+  // ---------------------------------------------
+  // FETCH WISHLIST AND CART
+  // ---------------------------------------------
 
-  // LOAD SAVED DATA
+  const fetchSavedData = useCallback(async () => {
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("styla_access_token")
+        : null;
+
+    if (!token) {
+      setWish([]);
+      return;
+    }
+
+    try {
+      const [wishlistResponse, cartResponse] = await Promise.all([
+        apiRequest("wishlist/", { authenticated: true }),
+        apiRequest("cart/", { authenticated: true }),
+      ]);
+
+      const wishlistItems = getList(wishlistResponse);
+
+      setWish(
+        wishlistItems
+          .map((item) => item.product?.id || item.product_id || item.product)
+          .filter(Boolean)
+      );
+
+      const cartItems = getList(cartResponse);
+
+      const count = cartItems.reduce(
+        (total, item) =>
+          total + Number(item.quantity || 0),
+        0
+      );
+
+      setBagCount(
+        Number(
+          cartResponse?.item_count ??
+          cartResponse?.total_items ??
+          count
+        )
+      );
+    } catch (error) {
+      console.error("Unable to load cart/wishlist:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchSavedData();
+  }, [fetchSavedData]);
+
+  // ---------------------------------------------
+  // LOAD THEME AND SEARCH HISTORY
+  // ---------------------------------------------
+
   useEffect(() => {
     try {
-      const savedWish = JSON.parse(
-        localStorage.getItem("styla_wish") || "[]"
-      );
-
-      const savedBag = JSON.parse(
-        localStorage.getItem("styla_bag") || "{}"
-      );
-
       const savedTheme =
         localStorage.getItem("styla_dark") === "1";
 
@@ -203,21 +352,13 @@ export default function ProductListing() {
         localStorage.getItem(RECENT_SEARCH_KEY) || "[]"
       );
 
-      setWish(Array.isArray(savedWish) ? savedWish : []);
-
-      setBag(
-        savedBag &&
-          typeof savedBag === "object" &&
-          !Array.isArray(savedBag)
-          ? savedBag
-          : {}
-      );
-
       setIsDark(savedTheme);
 
       setRecentSearches(
         Array.isArray(savedSearches)
-          ? savedSearches.filter((item) => typeof item === "string")
+          ? savedSearches.filter(
+              (item) => typeof item === "string"
+            )
           : []
       );
 
@@ -226,14 +367,16 @@ export default function ProductListing() {
         savedTheme
       );
     } catch (error) {
-      console.error("Unable to load store data:", error);
+      console.error("Unable to load store preferences:", error);
     } finally {
-      setMaxPrice(maximumAvailablePrice);
       setSearchHistoryLoaded(true);
     }
-  }, [maximumAvailablePrice]);
+  }, []);
 
-  // CLOSE SEARCH SUGGESTIONS WHEN CLICKING OUTSIDE
+  // ---------------------------------------------
+  // CLOSE SEARCH DROPDOWN ON OUTSIDE CLICK
+  // ---------------------------------------------
+
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (
@@ -247,11 +390,17 @@ export default function ProductListing() {
     document.addEventListener("mousedown", handleClickOutside);
 
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener(
+        "mousedown",
+        handleClickOutside
+      );
     };
   }, []);
 
+  // ---------------------------------------------
   // DYNAMIC BRANDS
+  // ---------------------------------------------
+
   const brands = useMemo(
     () =>
       [
@@ -262,25 +411,33 @@ export default function ProductListing() {
     [products]
   );
 
+  // ---------------------------------------------
   // SEARCH SUGGESTIONS
+  // ---------------------------------------------
+
   const searchSuggestions = useMemo(() => {
     const term = search.trim().toLowerCase();
 
     if (!term) return [];
 
-    return products.filter((product) =>
-      `${product.name || ""} ${product.brand || ""} ${product.cat || ""}`
-        .toLowerCase()
-        .includes(term)
-    ).slice(0, 6);
+    return products
+      .filter((product) =>
+        `${product.name || ""} ${product.brand || ""} ${product.cat || ""}`
+          .toLowerCase()
+          .includes(term)
+      )
+      .slice(0, 6);
   }, [search, products]);
 
-  // POPULAR SEARCHES
-  const popularSearches = useMemo(() => {
-    return brands.slice(0, 6);
-  }, [brands]);
+  const popularSearches = useMemo(
+    () => brands.slice(0, 6),
+    [brands]
+  );
 
-  // SAVE SEARCH HISTORY
+  // ---------------------------------------------
+  // SEARCH HISTORY
+  // ---------------------------------------------
+
   const saveRecentSearch = (value) => {
     const term = value.trim();
 
@@ -301,7 +458,6 @@ export default function ProductListing() {
     );
   };
 
-  // APPLY SEARCH
   const applySearch = (value) => {
     const term = value.trim();
 
@@ -310,7 +466,6 @@ export default function ProductListing() {
     setSearchFocused(false);
   };
 
-  // CLEAR SEARCH HISTORY
   const clearRecentSearches = () => {
     setRecentSearches([]);
 
@@ -320,7 +475,10 @@ export default function ProductListing() {
     );
   };
 
+  // ---------------------------------------------
   // FILTER AND SORT PRODUCTS
+  // ---------------------------------------------
+
   const filteredProducts = useMemo(() => {
     let result = products.filter((product) => {
       const matchesCategory =
@@ -328,11 +486,10 @@ export default function ProductListing() {
 
       const searchText = search.trim().toLowerCase();
 
-      const matchesSearch = (
+      const matchesSearch =
         `${product.name || ""} ${product.brand || ""} ${product.cat || ""}`
-      )
-        .toLowerCase()
-        .includes(searchText);
+          .toLowerCase()
+          .includes(searchText);
 
       const matchesBrand =
         selectedBrands.length === 0 ||
@@ -366,56 +523,114 @@ export default function ProductListing() {
     return result;
   }, [category, search, selectedBrands, maxPrice, sort, products]);
 
-  // WISHLIST
-  const toggleWish = (id) => {
-    // Cart and wishlist still use demo IDs.
-    if (LIVE) {
-      setMessage("This action is not available yet.");
+  // ---------------------------------------------
+  // WISHLIST API
+  // ---------------------------------------------
+
+  const toggleWish = async (id) => {
+    const token = localStorage.getItem("styla_access_token");
+
+    if (!token) {
+      router.push("/login");
       return;
     }
-    setWish((current) => {
-      const updated = current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id];
 
-      localStorage.setItem(
-        "styla_wish",
-        JSON.stringify(updated)
-      );
+    const isWishlisted = wish.includes(id);
 
-      return updated;
-    });
+    try {
+      if (isWishlisted) {
+        const response = await apiRequest("wishlist/", {
+          authenticated: true,
+        });
+
+        const items = getList(response);
+
+        const existingItem = items.find(
+          (item) =>
+            (item.product?.id || item.product_id || item.product) === id
+        );
+
+        if (!existingItem?.id) {
+          throw new Error("Wishlist item could not be found.");
+        }
+
+        await apiRequest(
+          `wishlist/items/${existingItem.id}/`,
+          {
+            method: "DELETE",
+            authenticated: true,
+          }
+        );
+
+        setWish((current) =>
+          current.filter((item) => item !== id)
+        );
+
+        setMessage("Removed from wishlist.");
+      } else {
+        await apiRequest("wishlist/items/", {
+          method: "POST",
+          authenticated: true,
+          body: {
+            product: id,
+          },
+        });
+
+        setWish((current) =>
+          current.includes(id) ? current : [...current, id]
+        );
+
+        setMessage("Added to wishlist!");
+      }
+    } catch (error) {
+      console.error("Wishlist error:", error);
+      setMessage(error.message || "Wishlist update failed.");
+    }
   };
 
-  // ADD TO BAG
-  const addToBag = (id) => {
-    // Cart and wishlist still use demo IDs.
-    if (LIVE) {
-      setMessage("This action is not available yet.");
+  // ---------------------------------------------
+  // ADD TO CART API
+  // ---------------------------------------------
+
+  const addToBag = async (id) => {
+    const token = localStorage.getItem("styla_access_token");
+
+    if (!token) {
+      router.push("/login");
       return;
     }
-    setBag((current) => {
-      const updated = {
-        ...current,
-        [id]: (Number(current[id]) || 0) + 1,
-      };
 
-      localStorage.setItem(
-        "styla_bag",
-        JSON.stringify(updated)
-      );
+    const product = products.find((item) => item.id === id);
 
-      return updated;
-    });
+    if (!product) return;
 
-    setMessage("Product added to your bag!");
+    try {
+      setAddingProductId(id);
 
-    window.setTimeout(() => {
-      setMessage("");
-    }, 2500);
+      await apiRequest("cart/items/", {
+        method: "POST",
+        authenticated: true,
+        body: {
+          product: id,
+          quantity: 1,
+        },
+      });
+
+      await fetchSavedData();
+
+      setMessage("Product added to your bag!");
+    } catch (error) {
+      console.error("Add to cart error:", error);
+      setMessage(error.message || "Unable to add product to bag.");
+    } finally {
+      setAddingProductId(null);
+    }
   };
 
+  // ---------------------------------------------
   // THEME
+  // ---------------------------------------------
+
   const toggleTheme = () => {
     setIsDark((current) => {
       const updated = !current;
@@ -434,13 +649,15 @@ export default function ProductListing() {
     });
   };
 
-  // CATEGORY FROM NAVBAR
+  // ---------------------------------------------
+  // FILTER HANDLERS
+  // ---------------------------------------------
+
   const handleCategory = (value) => {
     setCategory(value);
     setMobileFiltersOpen(false);
   };
 
-  // BRAND FILTER
   const toggleBrand = (brand) => {
     setSelectedBrands((current) =>
       current.includes(brand)
@@ -449,7 +666,6 @@ export default function ProductListing() {
     );
   };
 
-  // RESET FILTERS
   const clearFilters = () => {
     setCategory("All");
     setSearch("");
@@ -458,16 +674,12 @@ export default function ProductListing() {
     setSort("recommended");
   };
 
-  // BAG COUNT
-  const bagCount = Object.values(bag).reduce(
-    (total, quantity) => total + (Number(quantity) || 0),
-    0
-  );
-
+  // ---------------------------------------------
   // FILTER CONTENT
+  // ---------------------------------------------
+
   const FilterContent = () => (
     <div className="space-y-7">
-      {/* CATEGORY */}
       <div>
         <h3 className="mb-4 text-sm font-bold uppercase text-[#282C3F] dark:text-white">
           Categories
@@ -494,7 +706,6 @@ export default function ProductListing() {
 
       <div className="border-t border-gray-200 dark:border-gray-700" />
 
-      {/* PRICE */}
       <div>
         <h3 className="mb-4 text-sm font-bold uppercase text-[#282C3F] dark:text-white">
           Price
@@ -525,7 +736,6 @@ export default function ProductListing() {
 
       <div className="border-t border-gray-200 dark:border-gray-700" />
 
-      {/* BRAND */}
       <div>
         <h3 className="mb-4 text-sm font-bold uppercase text-[#282C3F] dark:text-white">
           Brands
@@ -559,6 +769,10 @@ export default function ProductListing() {
     </div>
   );
 
+  // ---------------------------------------------
+  // BAG COUNT
+  // ---------------------------------------------
+
   return (
     <>
       <Navbar
@@ -577,6 +791,7 @@ export default function ProductListing() {
         <div className="mx-auto max-w-[1500px]">
 
           {/* PAGE HEADER */}
+
           <div className="mb-8">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF3F6C]">
               STYLA COLLECTION
@@ -592,6 +807,7 @@ export default function ProductListing() {
           </div>
 
           {/* SEARCH AND TOOLBAR */}
+
           <div className="mb-7 flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-5 dark:border-gray-800">
             <div className="flex items-center gap-3">
               <p className="text-sm font-semibold text-[#282C3F] dark:text-white">
@@ -608,7 +824,6 @@ export default function ProductListing() {
             </div>
 
             <div className="flex flex-1 items-center justify-end gap-3">
-              {/* SEARCH DISCOVERY */}
               <div
                 ref={searchContainerRef}
                 className="relative w-full max-w-xs"
@@ -654,9 +869,9 @@ export default function ProductListing() {
                 </div>
 
                 {/* SEARCH DROPDOWN */}
+
                 {searchFocused && (
                   <div className="absolute left-0 right-0 top-full z-[90] mt-2 max-h-[420px] overflow-y-auto rounded-xl border border-gray-200 bg-white p-4 shadow-xl dark:border-gray-700 dark:bg-gray-900">
-
                     {search.trim() ? (
                       <>
                         <div className="mb-3 flex items-center justify-between">
@@ -722,7 +937,6 @@ export default function ProductListing() {
                       </>
                     ) : (
                       <>
-                        {/* RECENT SEARCHES */}
                         {recentSearches.length > 0 && (
                           <div className="mb-5">
                             <div className="mb-3 flex items-center justify-between">
@@ -754,7 +968,6 @@ export default function ProductListing() {
                           </div>
                         )}
 
-                        {/* POPULAR SEARCHES */}
                         <div>
                           <p className="mb-3 text-xs font-bold uppercase tracking-wider text-gray-400">
                             Popular Brands
@@ -786,6 +999,7 @@ export default function ProductListing() {
               </div>
 
               {/* SORT */}
+
               <select
                 value={sort}
                 onChange={(event) => setSort(event.target.value)}
@@ -802,6 +1016,7 @@ export default function ProductListing() {
           </div>
 
           {/* ACTIVE FILTERS */}
+
           {(search || selectedBrands.length > 0 || category !== "All") && (
             <div className="mb-5 flex flex-wrap items-center gap-2">
               {search && (
@@ -832,9 +1047,8 @@ export default function ProductListing() {
           )}
 
           {/* PRODUCT LAYOUT */}
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[230px_1fr]">
 
-            {/* DESKTOP FILTER SIDEBAR */}
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[230px_1fr]">
             <aside className="hidden lg:block">
               <div className="sticky top-24">
                 <div className="mb-5 flex items-center justify-between">
@@ -852,6 +1066,7 @@ export default function ProductListing() {
             </aside>
 
             {/* PRODUCT GRID */}
+
             <section>
               {loading || loadError ? (
                 <p className="py-24 text-center text-sm text-gray-500 dark:text-gray-400">
@@ -866,6 +1081,7 @@ export default function ProductListing() {
                       wish={wish}
                       onWish={toggleWish}
                       onAdd={addToBag}
+                      adding={addingProductId === product.id}
                     />
                   ))}
                 </div>
@@ -896,6 +1112,7 @@ export default function ProductListing() {
       </main>
 
       {/* MOBILE FILTER DRAWER */}
+
       {mobileFiltersOpen && (
         <div className="fixed inset-0 z-[100] lg:hidden">
           <button
@@ -934,7 +1151,8 @@ export default function ProductListing() {
         </div>
       )}
 
-      {/* ADD TO BAG MESSAGE */}
+      {/* MESSAGE */}
+
       {message && (
         <div
           role="status"

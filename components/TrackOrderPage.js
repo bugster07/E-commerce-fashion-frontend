@@ -4,87 +4,185 @@
 import { useState } from "react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
+import { apiRequest } from "../lib/api";
 
-const trackingSteps = [
-  {
-    title: "Order Placed",
-    description: "Your order has been successfully placed.",
-    date: "08 Dec 2026",
-    icon: "✓",
-  },
-  {
-    title: "Order Confirmed",
-    description: "Your order has been confirmed.",
-    date: "08 Dec 2026",
-    icon: "✓",
-  },
-  {
-    title: "Packed",
-    description: "Your items are being prepared for shipment.",
-    date: "09 Dec 2026",
-    icon: "📦",
-  },
-  {
-    title: "Shipped",
-    description: "Your package is on its way.",
-    date: "Pending",
-    icon: "🚚",
-  },
-  {
-    title: "Out for Delivery",
-    description: "Your package will be delivered soon.",
-    date: "Pending",
-    icon: "🏠",
-  },
-  {
-    title: "Delivered",
-    description: "Your order has been delivered.",
-    date: "Pending",
-    icon: "✓",
-  },
-];
+const getList = (data) => {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.results)) return data.results;
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.data?.results)) return data.data.results;
+  return [];
+};
+
+const getOrderId = (order) =>
+  String(
+    order?.id ??
+    order?.order_id ??
+    order?.order_number ??
+    order?.order_number_display ??
+    ""
+  );
+
+const getTrackingEvents = (data) => {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.events)) return data.events;
+  if (Array.isArray(data?.tracking_events)) return data.tracking_events;
+  if (Array.isArray(data?.data?.events)) return data.data.events;
+  if (Array.isArray(data?.data?.tracking_events))
+    return data.data.tracking_events;
+  return [];
+};
+
+const formatDate = (value) => {
+  if (!value) return "Date not available";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
 
 export default function TrackOrderPage() {
   const [orderId, setOrderId] = useState("");
-  const [contact, setContact] = useState("");
   const [order, setOrder] = useState(null);
+  const [trackingEvents, setTrackingEvents] = useState([]);
+  const [shipment, setShipment] = useState(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleTrackOrder = (e) => {
+  const handleTrackOrder = async (e) => {
     e.preventDefault();
+
     setError("");
     setOrder(null);
+    setShipment(null);
+    setTrackingEvents([]);
 
-    if (!orderId.trim() || !contact.trim()) {
-      setError("Please enter both Order ID and email or phone number.");
+    const searchedId = orderId.trim();
+
+    if (!searchedId) {
+      setError("Please enter your Order ID.");
       return;
     }
 
-    const savedOrders = JSON.parse(
-      localStorage.getItem("styla_orders") || "[]"
-    );
+    try {
+      setLoading(true);
 
-    const foundOrder = savedOrders.find((item) => {
-      const savedId = String(
-        item.id || item.orderId || ""
-      ).toLowerCase();
+      // Fetch orders belonging to the authenticated customer.
+      const ordersResponse = await apiRequest("orders/", {
+        method: "GET",
+        authenticated: true,
+      });
 
-      return savedId === orderId.trim().toLowerCase();
-    });
+      const orders = getList(ordersResponse);
 
-    if (!foundOrder) {
-      setError(
-        "Order not found. Please check your Order ID and try again."
+      const foundOrder = orders.find(
+        (item) =>
+          getOrderId(item).toLowerCase() === searchedId.toLowerCase()
       );
-      return;
-    }
 
-    setOrder(foundOrder);
+      if (!foundOrder) {
+        setError(
+          "Order not found in your account. Please check the Order ID."
+        );
+        return;
+      }
+
+      setOrder(foundOrder);
+
+      // Fetch the customer's shipments.
+      const shipmentsResponse = await apiRequest(
+        "shipping/marketplace/shipments/",
+        {
+          method: "GET",
+          authenticated: true,
+        }
+      );
+
+      const shipments = getList(shipmentsResponse);
+
+      const orderIdentifiers = [
+        String(foundOrder.id ?? ""),
+        String(foundOrder.order_id ?? ""),
+        String(foundOrder.order_number ?? ""),
+        String(foundOrder.order_number_display ?? ""),
+      ].filter(Boolean);
+
+      const foundShipment = shipments.find((item) => {
+        const shipmentOrderId = String(
+          item.order?.id ??
+          item.order_id ??
+          item.order ??
+          item.order_number ??
+          ""
+        );
+
+        return orderIdentifiers.includes(shipmentOrderId);
+      });
+
+      if (!foundShipment) {
+        setError(
+          "Your order was found, but shipment tracking information is not available yet."
+        );
+        return;
+      }
+
+      setShipment(foundShipment);
+
+      const shipmentId =
+        foundShipment.id ??
+        foundShipment.shipment_id;
+
+      if (!shipmentId) {
+        setError("Shipment information is missing its tracking ID.");
+        return;
+      }
+
+      // Fetch actual tracking updates for this shipment.
+      const trackingResponse = await apiRequest(
+        `shipping/marketplace/shipments/${shipmentId}/tracking/`,
+        {
+          method: "GET",
+          authenticated: true,
+        }
+      );
+
+      setTrackingEvents(getTrackingEvents(trackingResponse));
+    } catch (err) {
+      console.error("Track order error:", err);
+
+      setError(
+        err?.message ||
+          "Unable to track your order right now. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const orderTotal = order
-    ? Number(order.total || order.amount || 0)
-    : 0;
+  const orderTotal = Number(
+    order?.total_amount ??
+    order?.total ??
+    order?.grand_total ??
+    order?.amount ??
+    0
+  );
+
+  const orderDate =
+    order?.created_at ??
+    order?.createdAt ??
+    order?.date;
+
+  const orderStatus =
+    order?.status ??
+    shipment?.status ??
+    "Status unavailable";
 
   return (
     <main className="min-h-screen bg-white text-[#282C3F]">
@@ -111,8 +209,8 @@ export default function TrackOrderPage() {
         </h1>
 
         <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[#696B79] md:text-base">
-          Enter your order details to check your order information and
-          delivery progress.
+          Enter your order ID to check your order information and delivery
+          progress.
         </p>
       </section>
 
@@ -129,7 +227,7 @@ export default function TrackOrderPage() {
             </h2>
 
             <p className="mt-2 text-sm text-[#696B79]">
-              Enter the details associated with your order.
+              Enter the Order ID associated with your account.
             </p>
           </div>
 
@@ -143,22 +241,9 @@ export default function TrackOrderPage() {
                 type="text"
                 value={orderId}
                 onChange={(e) => setOrderId(e.target.value)}
-                placeholder="Example: STY123456"
-                className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#FF3F6C]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm font-bold">
-                Email or Phone Number
-              </label>
-
-              <input
-                type="text"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                placeholder="Enter your email or phone"
-                className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#FF3F6C]"
+                placeholder="Enter your Order ID"
+                disabled={loading}
+                className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#FF3F6C] disabled:bg-gray-50"
               />
             </div>
 
@@ -170,9 +255,10 @@ export default function TrackOrderPage() {
 
             <button
               type="submit"
-              className="w-full rounded-lg bg-[#FF3F6C] py-3.5 text-sm font-bold text-white transition hover:bg-[#e8325c]"
+              disabled={loading}
+              className="w-full rounded-lg bg-[#FF3F6C] py-3.5 text-sm font-bold text-white transition hover:bg-[#e8325c] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Track Order →
+              {loading ? "Tracking..." : "Track Order →"}
             </button>
           </form>
         </div>
@@ -186,12 +272,12 @@ export default function TrackOrderPage() {
                   ORDER ID
                 </p>
                 <h2 className="mt-1 text-xl font-extrabold">
-                  {order.id || order.orderId}
+                  {getOrderId(order)}
                 </h2>
               </div>
 
               <span className="w-fit rounded-full bg-[#FFF0F4] px-4 py-2 text-xs font-bold text-[#FF3F6C]">
-                {order.status || "Order Placed"}
+                {orderStatus}
               </span>
             </div>
 
@@ -206,7 +292,7 @@ export default function TrackOrderPage() {
               <div>
                 <p className="text-xs text-[#9698A3]">Order Date</p>
                 <p className="mt-1 text-sm font-bold">
-                  {order.date || order.createdAt || "Not available"}
+                  {formatDate(orderDate)}
                 </p>
               </div>
             </div>
@@ -216,57 +302,62 @@ export default function TrackOrderPage() {
                 Order Progress
               </h3>
 
-              <div className="space-y-7">
-                {trackingSteps.map((step, index) => {
-                  const completed = index <= 2;
-
-                  return (
-                    <div key={step.title} className="flex gap-4">
+              {trackingEvents.length > 0 ? (
+                <div className="space-y-7">
+                  {trackingEvents.map((event, index) => (
+                    <div
+                      key={event.id ?? `${event.status ?? "event"}-${index}`}
+                      className="flex gap-4"
+                    >
                       <div className="flex flex-col items-center">
-                        <div
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-                            completed
-                              ? "bg-[#FF3F6C] text-white"
-                              : "bg-gray-100 text-gray-400"
-                          }`}
-                        >
-                          {step.icon}
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FF3F6C] text-sm font-bold text-white">
+                          ✓
                         </div>
 
-                        {index !== trackingSteps.length - 1 && (
-                          <div
-                            className={`mt-2 min-h-8 w-0.5 ${
-                              completed
-                                ? "bg-[#FF3F6C]"
-                                : "bg-gray-200"
-                            }`}
-                          />
+                        {index !== trackingEvents.length - 1 && (
+                          <div className="mt-2 min-h-8 w-0.5 bg-[#FF3F6C]" />
                         )}
                       </div>
 
                       <div className="pb-2">
-                        <h4
-                          className={`text-sm font-extrabold ${
-                            completed
-                              ? "text-[#282C3F]"
-                              : "text-gray-400"
-                          }`}
-                        >
-                          {step.title}
+                        <h4 className="text-sm font-extrabold text-[#282C3F]">
+                          {event.status_display ??
+                            event.status ??
+                            event.title ??
+                            event.description ??
+                            "Tracking update"}
                         </h4>
 
-                        <p className="mt-1 text-xs leading-6 text-[#9698A3]">
-                          {step.description}
-                        </p>
+                        {event.description && (
+                          <p className="mt-1 text-xs leading-6 text-[#9698A3]">
+                            {event.description}
+                          </p>
+                        )}
 
                         <p className="mt-1 text-xs font-semibold text-[#696B79]">
-                          {step.date}
+                          {formatDate(
+                            event.timestamp ??
+                            event.created_at ??
+                            event.date ??
+                            event.updated_at
+                          )}
                         </p>
+
+                        {event.location && (
+                          <p className="mt-1 text-xs text-[#9698A3]">
+                            {event.location}
+                          </p>
+                        )}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-lg bg-[#FFF0F4] p-4 text-sm text-[#696B79]">
+                  Shipment found. Tracking updates have not been received
+                  yet.
+                </p>
+              )}
             </div>
 
             <a

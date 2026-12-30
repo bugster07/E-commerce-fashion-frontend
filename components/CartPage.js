@@ -1,18 +1,14 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { PRODUCTS } from "../lib/data";
+import { apiRequest } from "../lib/api";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 
-const BAG_KEY = "styla_bag";
-const WISH_KEY = "styla_wish";
 const THEME_KEY = "styla_dark";
-const ORDERS_KEY = "styla_orders";
-const VARIANTS_KEY = "styla_bag_variants";
 
 const money = (value) =>
   new Intl.NumberFormat("en-IN", {
@@ -21,51 +17,137 @@ const money = (value) =>
     maximumFractionDigits: 0,
   }).format(Number(value) || 0);
 
-const getItemKey = (item) =>
-  `${item.id}-${item.color || "default"}-${item.size || "default"}`;
-
-function normalizeBag(savedBag, savedVariants = {}) {
-  if (Array.isArray(savedBag)) {
-    return savedBag
-      .filter((item) => item && item.id != null)
-      .map((item) => ({
-        ...item,
-        id: String(item.id),
-        quantity: Math.max(1, Number(item.quantity) || 1),
-        color: item.color || "",
-        size: item.size || "",
-      }));
-  }
-
-  if (savedBag && typeof savedBag === "object") {
-    return Object.entries(savedBag)
-      .map(([id, quantity]) => {
-        const variant = savedVariants?.[id] || {};
-
-        return {
-          id: String(id),
-          quantity: Math.max(1, Number(quantity) || 1),
-          color: variant.color || "",
-          size: variant.size || "",
-        };
-      })
-      .filter((item) => item.quantity > 0);
-  }
-
+const getList = (response) => {
+  const data = response?.data ?? response;
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(data?.results)) return data.results;
   return [];
-}
+};
+
+const getImage = (item) => {
+  const product =
+    typeof item?.product === "object" ? item.product : {};
+
+  const image =
+    item?.thumbnail ||
+    product?.thumbnail ||
+    product?.image ||
+    product?.primary_image?.image ||
+    product?.primary_image_url ||
+    product?.primary_image ||
+    "";
+
+  if (typeof image === "string") return image;
+  return image?.url || image?.image || "";
+};
+
+const getProductName = (item) => {
+  const product =
+    typeof item?.product === "object" ? item.product : {};
+
+  return product?.name || product?.title || item?.name || "Product";
+};
+
+const getProductId = (item) => {
+  if (typeof item?.product === "object") {
+    return item.product.id || "";
+  }
+  return item?.product || item?.product_id || "";
+};
+
+const getVariantName = (item) => {
+  const variant = item?.variant;
+  if (!variant) return "";
+  if (typeof variant === "string") return variant;
+
+  return (
+    variant.name ||
+    variant.title ||
+    [
+      variant.color?.name || variant.color,
+      variant.size?.name || variant.size,
+    ]
+      .filter(Boolean)
+      .join(" / ")
+  );
+};
+
+const getPrice = (item) => {
+  const quantity = Math.max(1, Number(item?.quantity) || 1);
+
+  if (item?.unit_pricing?.final_price != null)
+    return Number(item.unit_pricing.final_price);
+
+  if (item?.unit_pricing?.price != null)
+    return Number(item.unit_pricing.price);
+
+  if (item?.line_total != null)
+    return Number(item.line_total) / quantity;
+
+  if (item?.line_subtotal != null)
+    return Number(item.line_subtotal) / quantity;
+
+  return 0;
+};
+
+const normalizeCartItem = (item) => {
+  const quantity = Math.max(1, Number(item.quantity) || 1);
+  const price = getPrice(item);
+
+  const mrp =
+    item?.unit_pricing?.mrp != null
+      ? Number(item.unit_pricing.mrp)
+      : item?.line_mrp != null
+        ? Number(item.line_mrp) / quantity
+        : price;
+
+  const variant =
+    typeof item?.variant === "object" ? item.variant : {};
+
+  return {
+    ...item,
+    key: String(item.id),
+    id: getProductId(item),
+    cartItemId: item.id,
+    name: getProductName(item),
+    brand:
+      typeof item?.product === "object"
+        ? item.product.brand?.name ||
+          item.product.brand_name ||
+          ""
+        : "",
+    image: getImage(item),
+    price,
+    mrp,
+    quantity,
+    color: variant?.color?.name || variant?.color || "",
+    size: variant?.size?.name || variant?.size || "",
+    isAvailable: item.is_available !== false,
+    unavailableReason: item.unavailable_reason || "",
+    stock: Number(item.stock ?? 0),
+    lineTotal: Number(item.line_total ?? price * quantity),
+  };
+};
 
 export default function CartPage() {
   const router = useRouter();
 
-  const [bag, setBag] = useState([]);
+  const [cart, setCart] = useState(null);
   const [wish, setWish] = useState([]);
   const [isDark, setIsDark] = useState(false);
   const [ready, setReady] = useState(false);
 
+  const [loading, setLoading] = useState(true);
+  const [updatingItem, setUpdatingItem] = useState(null);
+  const [removingItem, setRemovingItem] = useState(null);
+  const [clearing, setClearing] = useState(false);
+  const [error, setError] = useState("");
+
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState("");
   const [couponMessage, setCouponMessage] = useState("");
+  const [couponLoading, setCouponLoading] = useState(false);
 
   const [address, setAddress] = useState({
     name: "",
@@ -79,129 +161,206 @@ export default function CartPage() {
 
   const [showAddress, setShowAddress] = useState(false);
 
-  // Load saved data
-  useEffect(() => {
+  const isLoggedIn =
+    typeof window !== "undefined" &&
+    Boolean(localStorage.getItem("styla_access_token"));
+
+  // FETCH CART
+  const fetchCart = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
     try {
-      const savedBag = JSON.parse(
-        localStorage.getItem(BAG_KEY) || "[]"
-      );
+      const response = await apiRequest("cart/", {
+        method: "GET",
+        authenticated: Boolean(
+          typeof window !== "undefined" &&
+          localStorage.getItem("styla_access_token")
+        ),
+      });
 
-      const savedVariants = JSON.parse(
-        localStorage.getItem(VARIANTS_KEY) || "{}"
-      );
-
-      const savedWish = JSON.parse(
-        localStorage.getItem(WISH_KEY) || "[]"
-      );
-
-      setBag(normalizeBag(savedBag, savedVariants));
-      setWish(Array.isArray(savedWish) ? savedWish : []);
-      setIsDark(localStorage.getItem(THEME_KEY) === "true");
-    } catch (error) {
-      console.error("Unable to load cart:", error);
-      setBag([]);
-      setWish([]);
+      const data = response?.data ?? response;
+      setCart(data || null);
+    } catch (err) {
+      console.error("Cart fetch failed:", err);
+      setError(err.message || "Unable to load your cart.");
     } finally {
+      setLoading(false);
       setReady(true);
     }
   }, []);
 
-  // Save bag
-  useEffect(() => {
-    if (!ready) return;
+  // FETCH WISHLIST
+  const fetchWishlist = useCallback(async () => {
+    if (!isLoggedIn) return;
 
     try {
-      localStorage.setItem(BAG_KEY, JSON.stringify(bag));
-    } catch (error) {
-      console.error("Unable to save cart:", error);
-    }
-  }, [bag, ready]);
+      const response = await apiRequest("wishlist/", {
+        method: "GET",
+        authenticated: true,
+      });
 
-  // Save theme
+      setWish(getList(response));
+    } catch (err) {
+      console.error("Wishlist fetch failed:", err);
+    }
+  }, [isLoggedIn]);
+
+  useEffect(() => {
+    try {
+      setIsDark(localStorage.getItem(THEME_KEY) === "true");
+
+      const savedAddress = localStorage.getItem(
+        "styla_checkout_address"
+      );
+
+      if (savedAddress) {
+        setAddress((previous) => ({
+          ...previous,
+          ...JSON.parse(savedAddress),
+        }));
+      }
+    } catch (err) {
+      console.error("Unable to load preferences:", err);
+    }
+
+    fetchCart();
+    fetchWishlist();
+  }, [fetchCart, fetchWishlist]);
+
   useEffect(() => {
     if (ready) {
       localStorage.setItem(THEME_KEY, String(isDark));
     }
   }, [isDark, ready]);
 
-  // Cart products
+  // CART ITEMS
   const cartItems = useMemo(() => {
-    return bag
-      .map((entry) => {
-        const product = PRODUCTS.find(
-          (item) => String(item.id) === String(entry.id)
-        );
+    return getList(cart).map(normalizeCartItem);
+  }, [cart]);
 
-        if (!product) return null;
-
-        return {
-          ...product,
-          ...entry,
-          key: getItemKey(entry),
-        };
-      })
-      .filter((item) => item && item.quantity > 0);
-  }, [bag]);
-
-  const itemCount = cartItems.reduce(
-    (sum, item) => sum + item.quantity,
-    0
+  const itemCount = Number(
+    cart?.total_quantity ??
+    cart?.total_items ??
+    cartItems.reduce((sum, item) => sum + item.quantity, 0)
   );
 
-  const subtotal = cartItems.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
+  const subtotal = Number(
+    cart?.subtotal ??
+    cartItems.reduce((sum, item) => sum + item.lineTotal, 0)
   );
 
-  const discount =
-    appliedCoupon === "STYLA10"
-      ? Math.min(Math.round(subtotal * 0.1), 500)
-      : 0;
+  const mrpTotal = Number(cart?.mrp_total ?? subtotal);
+  const discount = Number(cart?.savings_total ?? 0);
+  const taxTotal = Number(cart?.tax_total ?? 0);
 
-  const delivery = subtotal === 0 || subtotal >= 999 ? 0 : 49;
-  const total = Math.max(0, subtotal - discount + delivery);
+  const total = Number(
+    cart?.final_total ?? subtotal + taxTotal
+  );
 
-  // Update quantity
-  const updateQuantity = (key, change) => {
-    setBag((previous) =>
-      previous
-        .map((item) => {
-          if (getItemKey(item) !== key) return item;
+  const hasUnavailableItems = Boolean(
+    cart?.has_unavailable_items ||
+    cartItems.some((item) => !item.isAvailable)
+  );
 
-          return {
-            ...item,
-            quantity: item.quantity + change,
-          };
-        })
-        .filter((item) => item.quantity > 0)
-    );
+  // UPDATE QUANTITY
+  const updateQuantity = async (item, change) => {
+    const newQuantity = item.quantity + change;
+
+    if (newQuantity <= 0) {
+      await removeItem(item);
+      return;
+    }
+
+    if (item.stock > 0 && newQuantity > item.stock) {
+      alert(`Only ${item.stock} items are available.`);
+      return;
+    }
+
+    setUpdatingItem(item.key);
+    setError("");
+
+    try {
+      await apiRequest(`cart/items/${item.cartItemId}/`, {
+        method: "PATCH",
+        body: { quantity: newQuantity },
+        authenticated: isLoggedIn,
+      });
+
+      await fetchCart();
+    } catch (err) {
+      console.error("Quantity update failed:", err);
+      alert(err.message || "Unable to update quantity.");
+    } finally {
+      setUpdatingItem(null);
+    }
   };
 
-  // Remove product
-  const removeItem = (key) => {
-    setBag((previous) =>
-      previous.filter((item) => getItemKey(item) !== key)
-    );
+  // REMOVE CART ITEM
+  const removeItem = async (item) => {
+    setRemovingItem(item.key);
+    setError("");
+
+    try {
+      await apiRequest(`cart/items/${item.cartItemId}/`, {
+        method: "DELETE",
+        authenticated: isLoggedIn,
+      });
+
+      await fetchCart();
+    } catch (err) {
+      console.error("Remove cart item failed:", err);
+      alert(err.message || "Unable to remove this item.");
+    } finally {
+      setRemovingItem(null);
+    }
   };
 
-  // Apply coupon
+  // CLEAR CART
+  const clearCart = async () => {
+    if (!cartItems.length) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to remove all items from your bag?"
+    );
+
+    if (!confirmed) return;
+
+    setClearing(true);
+
+    try {
+      await apiRequest("cart/clear/", {
+        method: "POST",
+        authenticated: isLoggedIn,
+      });
+
+      await fetchCart();
+
+      setAppliedCoupon("");
+      setCouponInput("");
+      setCouponMessage("");
+    } catch (err) {
+      console.error("Clear cart failed:", err);
+      alert(err.message || "Unable to clear your cart.");
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  // COUPON
+  // Keep disabled until the actual Promotions API contract is available.
   const applyCoupon = () => {
     const code = couponInput.trim().toUpperCase();
 
-    if (code !== "STYLA10") {
-      setAppliedCoupon("");
-      setCouponMessage("Invalid coupon code.");
+    if (!code) {
+      setCouponMessage("Please enter a coupon code.");
       return;
     }
 
-    if (subtotal < 999) {
-      setAppliedCoupon("");
-      setCouponMessage("Minimum cart value of ₹999 is required.");
-      return;
-    }
-
-    setAppliedCoupon(code);
-    setCouponMessage("STYLA10 applied! You saved 10% (up to ₹500).");
+    setAppliedCoupon("");
+    setCouponMessage(
+      "Coupon validation API is not yet connected."
+    );
   };
 
   const removeCoupon = () => {
@@ -210,7 +369,7 @@ export default function CartPage() {
     setCouponMessage("Coupon removed.");
   };
 
-  // Address form
+  // ADDRESS FORM
   const handleAddressChange = (event) => {
     const { name, value } = event.target;
 
@@ -226,12 +385,19 @@ export default function CartPage() {
     }));
   };
 
-  // Checkout
+  // CONTINUE TO CHECKOUT
   const handleCheckout = (event) => {
     event.preventDefault();
 
     if (!cartItems.length) {
       alert("Your bag is empty.");
+      return;
+    }
+
+    if (hasUnavailableItems) {
+      alert(
+        "Some items in your cart are unavailable. Please remove them before checkout."
+      );
       return;
     }
 
@@ -258,65 +424,22 @@ export default function CartPage() {
       return;
     }
 
-    const order = {
-      id: `STY${Date.now()}`,
-      date: new Date().toISOString(),
-      status: "Order Placed",
+    localStorage.setItem(
+      "styla_checkout_address",
+      JSON.stringify(address)
+    );
 
-      items: cartItems.map((item) => ({
-        id: item.id,
-        name: item.name,
-        brand: item.brand,
-        price: item.price,
-        quantity: item.quantity,
-        image: item.image || "",
-        emoji: item.e || "👕",
-        color: item.color || "",
-        size: item.size || "",
-      })),
-
-      address: { ...address },
-      subtotal,
-      discount,
-      delivery,
-      total,
-      coupon: appliedCoupon || null,
-    };
-
-    try {
-      const storedOrders = JSON.parse(
-        localStorage.getItem(ORDERS_KEY) || "[]"
-      );
-
-      const previousOrders = Array.isArray(storedOrders)
-        ? storedOrders
-        : [];
-
-      localStorage.setItem(
-        ORDERS_KEY,
-        JSON.stringify([order, ...previousOrders])
-      );
-
-      localStorage.setItem(BAG_KEY, JSON.stringify([]));
-      localStorage.removeItem(VARIANTS_KEY);
-
-      setBag([]);
-
-      router.push(
-        `/order-confirmation?order=${encodeURIComponent(order.id)}`
-      );
-    } catch (error) {
-      console.error("Order placement failed:", error);
-      alert("Could not save your order. Please try again.");
-    }
+    router.push("/checkout");
   };
 
   const handleBagClick = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
-  // Loading
-  if (!ready) {
+  if (!ready || loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-white dark:bg-[#1E293B]">
         <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -347,21 +470,46 @@ export default function CartPage() {
 
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12">
 
-          {/* Page Heading */}
-          <div className="mb-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF3F6C]">
-              Your shopping bag
-            </p>
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF3F6C]">
+                Your shopping bag
+              </p>
 
-            <h1 className="mt-2 text-2xl font-bold sm:text-3xl">
-              My Bag{" "}
-              <span className="text-gray-400">
-                ({itemCount} items)
-              </span>
-            </h1>
+              <h1 className="mt-2 text-2xl font-bold sm:text-3xl">
+                My Bag{" "}
+                <span className="text-gray-400">
+                  ({itemCount} items)
+                </span>
+              </h1>
+            </div>
+
+            {cartItems.length > 0 && (
+              <button
+                type="button"
+                onClick={clearCart}
+                disabled={clearing}
+                className="text-sm font-semibold text-red-500 transition hover:text-red-600 disabled:opacity-50"
+              >
+                {clearing ? "Clearing..." : "Clear Bag"}
+              </button>
+            )}
           </div>
 
-          {/* Empty Cart */}
+          {error && (
+            <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400">
+              <p>{error}</p>
+
+              <button
+                type="button"
+                onClick={fetchCart}
+                className="mt-2 font-bold underline"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
           {cartItems.length === 0 ? (
             <section
               className={`${cardClass} rounded-2xl p-8 text-center sm:p-14`}
@@ -386,7 +534,6 @@ export default function CartPage() {
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px] lg:gap-8">
 
-              {/* Cart Products */}
               <section className="space-y-4">
 
                 {cartItems.map((item) => (
@@ -394,11 +541,10 @@ export default function CartPage() {
                     key={item.key}
                     className="group relative z-0 flex gap-4 transform-gpu overflow-hidden rounded-xl border border-gray-100 bg-white p-4 transition-all duration-300 ease-out hover:z-10 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900 sm:p-5"
                   >
-                    {/* Product Image */}
+
                     <Link
                       href={`/product/${item.id}`}
-                      className="flex h-32 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg sm:h-40 sm:w-32"
-                      style={{ background: item.g || "#F5F5F6" }}
+                      className="flex h-32 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#F5F5F6] sm:h-40 sm:w-32"
                     >
                       {item.image ? (
                         <img
@@ -407,15 +553,12 @@ export default function CartPage() {
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (
-                        <span className="text-5xl">
-                          {item.e || "👕"}
-                        </span>
+                        <span className="text-5xl">👕</span>
                       )}
                     </Link>
 
                     <div className="min-w-0 flex-1">
 
-                      {/* Product Details */}
                       <div className="flex justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -432,15 +575,15 @@ export default function CartPage() {
 
                         <button
                           type="button"
-                          onClick={() => removeItem(item.key)}
+                          onClick={() => removeItem(item)}
+                          disabled={removingItem === item.key}
                           aria-label={`Remove ${item.name}`}
-                          className="text-xl leading-none text-gray-400 transition hover:text-red-500"
+                          className="text-xl leading-none text-gray-400 transition hover:text-red-500 disabled:opacity-50"
                         >
-                          ×
+                          {removingItem === item.key ? "…" : "×"}
                         </button>
                       </div>
 
-                      {/* Price */}
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <span className="font-extrabold text-[#282C3F] dark:text-white">
                           {money(item.price)}
@@ -462,8 +605,7 @@ export default function CartPage() {
                         )}
                       </div>
 
-                      {/* Color and Size */}
-                      {(item.color || item.size) && (
+                      {(item.color || item.size || getVariantName(item)) && (
                         <div className="mt-2 flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
                           {item.color && (
                             <span>
@@ -482,30 +624,46 @@ export default function CartPage() {
                               </strong>
                             </span>
                           )}
+
+                          {!item.color && !item.size && getVariantName(item) && (
+                            <span>{getVariantName(item)}</span>
+                          )}
                         </div>
                       )}
 
-                      {/* Quantity and Total */}
+                      {!item.isAvailable && (
+                        <p className="mt-2 text-xs font-semibold text-red-500">
+                          {item.unavailableReason || "Currently unavailable"}
+                        </p>
+                      )}
+
                       <div className="mt-4 flex items-center justify-between gap-3">
 
                         <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.key, -1)}
-                            className="h-8 w-9 transition hover:bg-gray-100 dark:hover:bg-gray-800"
+                            onClick={() => updateQuantity(item, -1)}
+                            disabled={updatingItem === item.key}
+                            className="h-8 w-9 transition hover:bg-gray-100 disabled:opacity-40 dark:hover:bg-gray-800"
                             aria-label="Decrease quantity"
                           >
                             −
                           </button>
 
                           <span className="w-9 text-center text-sm font-semibold leading-8">
-                            {item.quantity}
+                            {updatingItem === item.key
+                              ? "..."
+                              : item.quantity}
                           </span>
 
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.key, 1)}
-                            className="h-8 w-9 transition hover:bg-gray-100 dark:hover:bg-gray-800"
+                            onClick={() => updateQuantity(item, 1)}
+                            disabled={
+                              updatingItem === item.key ||
+                              (item.stock > 0 && item.quantity >= item.stock)
+                            }
+                            className="h-8 w-9 transition hover:bg-gray-100 disabled:opacity-40 dark:hover:bg-gray-800"
                             aria-label="Increase quantity"
                           >
                             +
@@ -513,7 +671,7 @@ export default function CartPage() {
                         </div>
 
                         <p className="text-sm font-extrabold text-[#282C3F] dark:text-white">
-                          {money(item.price * item.quantity)}
+                          {money(item.lineTotal)}
                         </p>
 
                       </div>
@@ -530,10 +688,8 @@ export default function CartPage() {
 
               </section>
 
-              {/* Right Sidebar */}
               <aside className="space-y-5">
 
-                {/* Coupon */}
                 <section className={`${cardClass} p-5`}>
                   <h2 className="text-base font-extrabold text-[#282C3F] dark:text-white">
                     Apply Coupon
@@ -552,20 +708,15 @@ export default function CartPage() {
                     <button
                       type="button"
                       onClick={applyCoupon}
-                      className="rounded-lg border border-[#FF3F6C] px-4 text-xs font-bold text-[#FF3F6C] transition hover:bg-pink-50 dark:hover:bg-pink-950/20"
+                      disabled={couponLoading}
+                      className="rounded-lg border border-[#FF3F6C] px-4 text-xs font-bold text-[#FF3F6C] transition hover:bg-pink-50 disabled:opacity-50 dark:hover:bg-pink-950/20"
                     >
-                      APPLY
+                      {couponLoading ? "..." : "APPLY"}
                     </button>
                   </div>
 
                   {couponMessage && (
-                    <p
-                      className={`mt-3 text-xs ${
-                        appliedCoupon
-                          ? "text-green-600"
-                          : "text-red-500"
-                      }`}
-                    >
+                    <p className="mt-3 text-xs text-red-500">
                       {couponMessage}
                     </p>
                   )}
@@ -581,18 +732,25 @@ export default function CartPage() {
                   )}
 
                   <p className="mt-3 text-xs text-gray-400 dark:text-gray-500">
-                    Try STYLA10 for 10% off on orders above ₹999
-                    (maximum discount ₹500).
+                    Apply an available coupon to your order.
                   </p>
                 </section>
 
-                {/* Price Details */}
                 <section className={`${cardClass} p-5`}>
                   <h2 className="mb-5 text-base font-extrabold text-[#282C3F] dark:text-white">
                     Price Details
                   </h2>
 
                   <div className="space-y-3 text-sm">
+
+                    <div className="flex justify-between">
+                      <span className="text-gray-500 dark:text-gray-400">
+                        Item MRP
+                      </span>
+                      <span className="font-semibold">
+                        {money(mrpTotal)}
+                      </span>
+                    </div>
 
                     <div className="flex justify-between">
                       <span className="text-gray-500 dark:text-gray-400">
@@ -605,21 +763,21 @@ export default function CartPage() {
 
                     <div className="flex justify-between">
                       <span className="text-gray-500 dark:text-gray-400">
-                        Coupon discount
+                        Savings
                       </span>
                       <span className="text-green-600">
-                        {discount ? `−${money(discount)}` : "—"}
+                        {discount > 0 ? `−${money(discount)}` : "—"}
                       </span>
                     </div>
 
-                    <div className="flex justify-between">
-                      <span className="text-gray-500 dark:text-gray-400">
-                        Delivery
-                      </span>
-                      <span className={delivery === 0 ? "text-green-600" : ""}>
-                        {delivery === 0 ? "FREE" : money(delivery)}
-                      </span>
-                    </div>
+                    {taxTotal > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-500 dark:text-gray-400">
+                          Tax
+                        </span>
+                        <span>{money(taxTotal)}</span>
+                      </div>
+                    )}
 
                     <div className="flex justify-between border-t border-dashed border-gray-200 pt-4 text-base font-extrabold dark:border-gray-700">
                       <span>Total Amount</span>
@@ -629,13 +787,10 @@ export default function CartPage() {
                   </div>
 
                   <p className="mt-4 text-xs text-gray-400 dark:text-gray-500">
-                    {subtotal >= 999
-                      ? "You have unlocked free delivery."
-                      : `Add ${money(999 - subtotal)} more to unlock free delivery.`}
+                    Final amount is calculated by the server.
                   </p>
                 </section>
 
-                {/* Delivery Address */}
                 <section className={`${cardClass} p-5`}>
                   <div className="flex items-center justify-between gap-3">
                     <h2 className="text-base font-extrabold text-[#282C3F] dark:text-white">
@@ -737,9 +892,10 @@ export default function CartPage() {
 
                       <button
                         type="submit"
-                        className="w-full rounded-lg bg-[#282C3F] py-3 text-sm font-bold text-white transition hover:bg-rose-600 dark:bg-gray-800 dark:hover:bg-rose-600"
+                        disabled={hasUnavailableItems}
+                        className="w-full rounded-lg bg-[#282C3F] py-3 text-sm font-bold text-white transition hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-800 dark:hover:bg-rose-600"
                       >
-                        CONTINUE TO PLACE ORDER
+                        CONTINUE TO CHECKOUT
                       </button>
                     </form>
                   )}
@@ -752,8 +908,7 @@ export default function CartPage() {
                 </section>
 
                 <p className="text-center text-xs text-gray-400 dark:text-gray-500">
-                  Demo checkout · Order details are saved locally
-                  on this device.
+                  Your cart and pricing are managed securely by Styla.
                 </p>
 
               </aside>
@@ -766,7 +921,6 @@ export default function CartPage() {
 
       </div>
 
-      {/* Address Input Styling */}
       <style jsx global>{`
         .address-input {
           width: 100%;
