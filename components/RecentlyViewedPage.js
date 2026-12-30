@@ -4,11 +4,12 @@
 import { useEffect, useState } from "react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
-import { PRODUCTS } from "../lib/data";
+import { useCatalog } from "../lib/catalog";
 
 export default function RecentlyViewedPage() {
   const [recentProducts, setRecentProducts] = useState([]);
   const [ready, setReady] = useState(false);
+  const { products: catalog, loading, error } = useCatalog();
 
   useEffect(() => {
     try {
@@ -19,7 +20,7 @@ export default function RecentlyViewedPage() {
       if (Array.isArray(saved)) {
         const products = saved
           .map((id) =>
-            PRODUCTS.find(
+            catalog.find(
               (product) => String(product.id) === String(id)
             )
           )
@@ -31,8 +32,8 @@ export default function RecentlyViewedPage() {
       setRecentProducts([]);
     }
 
-    setReady(true);
-  }, []);
+    setReady(!loading);
+  }, [catalog, loading]);
 
   const removeProduct = (id) => {
     const updated = recentProducts.filter(
@@ -100,6 +101,7 @@ export default function RecentlyViewedPage() {
 
       {/* Products */}
       <section className="mx-auto max-w-7xl px-5 py-14 md:px-8">
+        {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#FF3F6C]">
@@ -144,7 +146,15 @@ export default function RecentlyViewedPage() {
                       "linear-gradient(135deg,#fce7ef,#f5f5f6)",
                   }}
                 >
-                  {product.e || "👗"}
+                  {product.image ? (
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  ) : (
+                    "👗"
+                  )}
 
                   <button
                     onClick={() => removeProduct(product.id)}

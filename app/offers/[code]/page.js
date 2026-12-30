@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
-import { PRODUCTS } from "../../../lib/data";
+import { useCatalog } from "../../../lib/catalog";
 import {
   getCoupon,
   getEligibleProducts,
@@ -13,6 +13,7 @@ const inr = (value) =>
   "₹" + Number(value).toLocaleString("en-IN");
 
 export default function OfferPage() {
+  const { products: catalog } = useCatalog();
   const params = useParams();
   const router = useRouter();
 
@@ -23,8 +24,8 @@ export default function OfferPage() {
   const [applied, setApplied] = useState(false);
 
   const products = useMemo(
-    () => getEligibleProducts(PRODUCTS, coupon),
-    [coupon]
+    () => getEligibleProducts(catalog, coupon),
+    [catalog, coupon]
   );
 
   useEffect(() => {

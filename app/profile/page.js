@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiRequest, apiUpload } from "../../../lib/api";
+import { apiRequest, apiUpload } from "../../lib/api";
 import {
   Store,
   Upload,

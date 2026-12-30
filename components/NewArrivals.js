@@ -4,12 +4,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { PRODUCTS } from "../lib/data";
 
 const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 
-export default function NewArrivals({ wish = [], onAdd, onWish }) {
-  const newProducts = [...PRODUCTS].slice(-5).reverse();
+export default function NewArrivals({ products = [], wish = [], onAdd, onWish }) {
+  const newProducts = products.slice(0, 5);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);

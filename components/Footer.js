@@ -24,7 +24,6 @@ const customerLinks = [
 const aboutLinks = [
   { label: "About Us", href: "/about" },
   { label: "Our Collections", href: "/products" },
-  { label: "Careers", href: "/careers" },
   { label: "Terms & Conditions", href: "/terms" },
 ];
 

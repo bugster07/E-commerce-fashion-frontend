@@ -8,7 +8,8 @@ import CategoryShowcase from "./CategoryShowcase";
 import Navbar from "./Navbar";
 import CouponsAndOffers from "./CouponsAndOffers";
 
-import { PRODUCTS, CATS } from "../lib/data";
+import { CATS } from "../lib/data";
+import { useCatalog } from "../lib/catalog";
 
 import {
   getCoupon,
@@ -54,6 +55,7 @@ function ProductImage({ product, className = "" }) {
 // MAIN STORE COMPONENT
 export default function Store() {
   const router = useRouter();
+  const { products, loading, error } = useCatalog();
 
   const [cat, setCat] = useState("All");
   const [q, setQ] = useState("");
@@ -161,7 +163,7 @@ export default function Store() {
   const list = useMemo(() => {
     const searchTerm = q.trim().toLowerCase();
 
-    const filtered = PRODUCTS.filter((p) => {
+    const filtered = products.filter((p) => {
       const matchesCategory =
         cat === "All" || p.cat === cat;
 
@@ -187,12 +189,12 @@ export default function Store() {
     }
 
     return filtered;
-  }, [cat, q, sort]);
+  }, [products, cat, q, sort]);
 
   // SHOPPING BAG ITEMS
   const items = Object.entries(bag)
     .map(([id, n]) => ({
-      p: PRODUCTS.find((x) => x.id === Number(id)),
+      p: products.find((x) => String(x.id) === id),
       n: Number(n),
     }))
     .filter((item) => item.p && item.n > 0);
@@ -349,12 +351,18 @@ export default function Store() {
       {/* COUPONS AND OFFERS */}
       <CouponsAndOffers />
 
+      {(loading || error) && (
+        <p className="py-4 text-center text-sm text-gray-500 dark:text-gray-400">
+          {loading ? "Loading products..." : error}
+        </p>
+      )}
+
       {/* CATEGORY SHOWCASE */}
       <CategoryShowcase onSelect={handleCategorySelect} />
 
       {/* DEALS OF THE DAY */}
       <DealsOfTheDay
-        products={PRODUCTS}
+        products={products}
         wish={wish}
         onAdd={add}
         onWish={toggleWish}
@@ -380,6 +388,7 @@ export default function Store() {
       {/* NEW ARRIVALS */}
       <div id="new-arrivals" className="scroll-mt-28">
         <NewArrivals
+          products={products}
           wish={wish}
           onAdd={add}
           onWish={toggleWish}

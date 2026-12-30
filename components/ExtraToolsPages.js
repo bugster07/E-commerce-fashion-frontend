@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import { PRODUCTS } from "../lib/data";
+import { useCatalog } from "../lib/catalog";
 
 const PINK = "#FF3F6C";
 
@@ -100,6 +101,7 @@ function ProductImage({ product }) {
 
 export function ProductComparisonPage() {
   const [selected, setSelected] = useState([]);
+  const { products, loading, error } = useCatalog();
 
   useEffect(() => {
     try {
@@ -112,7 +114,7 @@ export function ProductComparisonPage() {
   }, []);
 
   const chosen = selected
-    .map((id) => PRODUCTS.find((p) => String(p.id) === id))
+    .map((id) => products.find((p) => String(p.id) === id))
     .filter(Boolean);
 
   const add = (id) => {
@@ -161,9 +163,14 @@ export function ProductComparisonPage() {
 
       <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="font-extrabold">Add products to compare</h2>
+        {(loading || error) && (
+          <p className="mt-2 text-sm text-gray-500">
+            {loading ? "Loading products..." : error}
+          </p>
+        )}
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {PRODUCTS.map((p) => {
+          {products.map((p) => {
             const isAdded = selected.includes(String(p.id));
 
             return (
@@ -234,7 +241,7 @@ export function ProductComparisonPage() {
                     (p) =>
                       `${Math.max(
                         0,
-                        Math.round((1 - p.price / p.mrp) * 100)
+                        p.mrp ? Math.round((1 - p.price / p.mrp) * 100) : 0
                       )}% off`,
                   ],
                   ["Rating", (p) => `★ ${p.rating || "—"}`],

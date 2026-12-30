@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { apiRequest } from "../lib/api";
 import Link from "next/link";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
@@ -16,25 +17,38 @@ const initialForm = {
 export default function ContactPage() {
   const [form, setForm] = useState(initialForm);
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (sending) return;
+    setSubmitted(false);
+    setError("");
+    setSending(true);
 
-    if (
-      !form.name.trim() ||
-      !form.email.trim() ||
-      !form.subject.trim() ||
-      !form.message.trim()
-    ) {
-      return;
+    try {
+      const res = await apiRequest("contact/", {
+        method: "POST",
+        authenticated: false,
+        body: {
+          full_name: form.name.trim(),
+          email: form.email.trim(),
+          subject: form.subject,
+          message: form.message.trim(),
+        },
+      });
+      setSubmitted(res.reference_code);
+      setForm(initialForm);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
     }
-
-    setSubmitted(true);
-    setForm(initialForm);
   };
 
   return (
@@ -150,8 +164,12 @@ export default function ContactPage() {
               role="status"
               className="mt-6 rounded-lg border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-700"
             >
-              Thank you! Your message has been submitted successfully.
+              Thank you! Your message has been received. Reference: {submitted}
             </div>
+          )}
+
+          {error && (
+            <p role="alert" className="mt-6 text-sm text-red-600">{error}</p>
           )}
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-5">
@@ -224,12 +242,8 @@ export default function ContactPage() {
               type="submit"
               className="w-full rounded-lg bg-[#FF3F6C] py-3.5 text-sm font-bold text-white transition hover:bg-[#e8325e]"
             >
-              SEND MESSAGE →
+              {sending ? "SENDING..." : "SEND MESSAGE →"}
             </button>
-
-            <p className="text-center text-xs text-[#696B79]">
-              This is a frontend demo. Messages are not sent to a support team.
-            </p>
           </form>
         </div>
       </section>

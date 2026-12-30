@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
-import { PRODUCTS } from "../lib/data";
+import { useCatalog } from "../lib/catalog";
 
 const offers = [
   {
@@ -103,6 +103,7 @@ function getDiscountedPrice(product, offer) {
 }
 
 export default function OffersPage() {
+  const { products } = useCatalog();
   const [copied, setCopied] = useState("");
   const [selectedOffer, setSelectedOffer] = useState(offers[0]);
 
@@ -110,13 +111,13 @@ export default function OffersPage() {
     if (!selectedOffer) return [];
 
     if (selectedOffer.filter === "All") {
-      return PRODUCTS;
+      return products;
     }
 
-    return PRODUCTS.filter(
+    return products.filter(
       (product) => product.cat === selectedOffer.filter
     );
-  }, [selectedOffer]);
+  }, [selectedOffer, products]);
 
   const copyCode = async (code) => {
     try {
