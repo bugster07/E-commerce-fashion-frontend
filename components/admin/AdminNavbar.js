@@ -1,11 +1,14 @@
 
 "use client";
 
+import { WorkspaceSwitcher } from "../shared/Access";
+
 import { Search, Bell, ChevronDown } from "lucide-react";
 
 export default function AdminNavbar() {
   return (
     <header className="h-20 bg-white border-b border-gray-200 px-8 flex items-center justify-between">
+      <WorkspaceSwitcher />
       {/* Page Title */}
       <div>
         <h2 className="text-lg font-semibold text-gray-800">

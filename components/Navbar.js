@@ -1,7 +1,9 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { Brand } from "./shared/Access";
+
+import { useEffect, useState, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SITE_CONFIG } from "../lib/siteConfig";
 
@@ -210,10 +212,26 @@ export default function Navbar({
     }
   };
 
+  // The fixed header is taller on mobile, so the spacer follows its real height.
+  const headerRef = useRef(null);
+  const spacerRef = useRef(null);
+  useEffect(() => {
+    const header = headerRef.current;
+    const observer = new ResizeObserver(() => {
+      spacerRef.current.style.height = `${header.offsetHeight}px`;
+    });
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <>
+      {/* Holds the space taken by the fixed header */}
+      <div aria-hidden="true" ref={spacerRef} className="h-[77px]" />
+
       {/* FIXED NAVBAR */}
       <header
+        ref={headerRef}
         onMouseLeave={() => setActiveMenu(null)}
         className="fixed top-0 left-0 z-50 w-full border-b border-[#EAEAEA] bg-white text-[#282C3F] shadow-sm transition-colors dark:border-[#1F2937] dark:bg-[#111827] dark:text-white"
       >
@@ -226,10 +244,7 @@ export default function Navbar({
             onClick={handleLogo}
             className="shrink-0 text-3xl font-black tracking-tight text-[#FF3F6C]"
           >
-            {SITE_CONFIG.brand.name}
-            <span className="text-[#282C3F] dark:text-white">
-              .
-            </span>
+            <Brand fallback={<>{SITE_CONFIG.brand.name}<span className="text-[#282C3F] dark:text-white">.</span></>} />
           </button>
 
           {/* DESKTOP NAVIGATION */}

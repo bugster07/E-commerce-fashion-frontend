@@ -1,5 +1,7 @@
 "use client";
 
+import { AppReviews, HomeBanners } from "./Features";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -112,8 +114,7 @@ export default function Store() {
       );
 
       if (params.get("checkout") === "1") {
-        setOpen(true);
-        window.history.replaceState({}, "", "/");
+        window.location.replace("/cart");
       }
     } catch (error) {
       console.error("Unable to load saved store data:", error);
@@ -228,12 +229,8 @@ export default function Store() {
   );
 
   // ADD PRODUCT TO BAG
-  const add = (id) => {
-    setBag((currentBag) => ({
-      ...currentBag,
-      [id]: (currentBag[id] || 0) + 1,
-    }));
-  };
+  // Server cart needs a variant, which is chosen on the product page.
+  const add = (id) => router.push(`/product/${id}`);
 
   // DECREASE PRODUCT QUANTITY
   const dec = (id) => {
@@ -340,7 +337,7 @@ export default function Store() {
         setQ={setQ}
         wishCount={wish.length}
         bagCount={count}
-        onBagClick={() => setOpen(true)}
+        onBagClick={() => router.push("/cart")}
         onThemeToggle={toggleTheme}
         isDark={isDark}
       />
@@ -349,6 +346,7 @@ export default function Store() {
       <HeroSection onShop={handleCategorySelect} />
 
       {/* COUPONS AND OFFERS */}
+      <HomeBanners />
       <CouponsAndOffers />
 
       {(loading || error) && (
@@ -573,6 +571,8 @@ export default function Store() {
       </aside>
 
       {/* FOOTER */}
+      <AppReviews />
+
       <Footer />
     </>
   );

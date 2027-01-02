@@ -1,48 +1,17 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { apiRequest } from "../../../lib/api";
+
 import {
   Users,
-  AlertTriangle,
-  Info,
   Search,
-  Download,
   UserCheck,
   UserPlus,
   UserX,
 } from "lucide-react";
 
-const stats = [
-  {
-    title: "Total Customers",
-    value: "—",
-    icon: Users,
-    color: "bg-red-50 text-red-600",
-    subtitle: "Awaiting global customer API",
-  },
-  {
-    title: "Active Customers",
-    value: "—",
-    icon: UserCheck,
-    color: "bg-green-50 text-green-600",
-    subtitle: "Awaiting backend data",
-  },
-  {
-    title: "New Customers",
-    value: "—",
-    icon: UserPlus,
-    color: "bg-orange-50 text-orange-600",
-    subtitle: "Awaiting backend data",
-  },
-  {
-    title: "Blocked Customers",
-    value: "—",
-    icon: UserX,
-    color: "bg-red-50 text-red-600",
-    subtitle: "Awaiting backend data",
-  },
-];
-
-function MetricCard({ title, value, icon: Icon, color, subtitle }) {
+function MetricCard({ title, value, icon: Icon, color }) {
   return (
     <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between">
@@ -59,182 +28,127 @@ function MetricCard({ title, value, icon: Icon, color, subtitle }) {
         {value}
       </h2>
 
-      <p className="mt-1 text-xs text-gray-400">{subtitle}</p>
     </div>
   );
 }
 
-const tabs = ["All Customers", "Active", "New Customers", "Blocked"];
+const cards = [
+  ["Total Customers", "total_customers", Users, "bg-red-50 text-red-600"],
+  ["Active Customers", "active_customers", UserCheck, "bg-green-50 text-green-600"],
+  ["New (30 days)", "new", UserPlus, "bg-orange-50 text-orange-600"],
+  ["Blocked Customers", "blocked_customers", UserX, "bg-red-50 text-red-600"],
+];
+const tabs = [["All Customers", ""], ["Active", "active"], ["Blocked", "blocked"]];
 
 export default function CustomersPage() {
+  const [data, setData] = useState({ count: 0, results: [] });
+  const [stats, setStats] = useState(null);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      const query = new URLSearchParams({ page, page_size: 20 });
+      if (search.trim()) query.set("search", search.trim());
+      if (status) query.set("status", status);
+      try {
+        const [list, counts] = await Promise.all([
+          apiRequest(`admin/customers/?${query}`),
+          apiRequest("admin/customers/stats/"),
+        ]);
+        if (!active) return;
+        setData(list);
+        setStats({ ...counts, new: counts.new_registrations?.count });
+        setError("");
+      } catch (err) {
+        if (active) setError(err.message);
+      }
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [search, status, page, reload]);
+
+  const changeStatus = async (customer) => {
+    const action = customer.status === "blocked" ? "unblock" : "block";
+    const reason = window.prompt(`Reason to ${action} ${customer.email}`);
+    if (reason === null) return;
+    if (action === "block" && reason.trim().length < 5) {
+      setError("Reason must be at least 5 characters.");
+      return;
+    }
+    try {
+      await apiRequest(`admin/customers/${customer.id}/${action}/`, {
+        method: "POST",
+        body: reason.trim() ? { reason: reason.trim() } : {},
+      });
+      setReload((n) => n + 1);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const pages = Math.max(1, Math.ceil(data.count / 20));
+
   return (
     <div className="space-y-7">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            Customers Management
-          </h1>
-
-          <p className="mt-1 text-sm text-gray-500">
-            Manage registered customers and monitor their activity.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled
-          title="Global customer API unavailable"
-          aria-disabled="true"
-          className="flex cursor-not-allowed items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-400"
-        >
-          <Download size={17} />
-          Export Customers
-        </button>
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Customers Management</h1>
+        <p className="mt-1 text-sm text-gray-500">Manage registered customers and monitor their activity.</p>
       </div>
-
-      {/* Backend API Status */}
-      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-        <AlertTriangle
-          size={20}
-          className="mt-0.5 shrink-0 text-amber-600"
-        />
-
-        <div>
-          <p className="text-sm font-semibold text-amber-900">
-            Global Customer API Integration Pending
-          </p>
-
-          <p className="mt-1 text-sm leading-6 text-amber-800">
-            The current backend API documentation does not provide
-            platform-wide customer listing, customer details,
-            purchase history or customer account management.
-            These features require dedicated Super Admin APIs.
-          </p>
-        </div>
-      </div>
-
-      {/* Statistics */}
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => (
-          <MetricCard key={stat.title} {...stat} />
+        {cards.map(([title, key, icon, color]) => (
+          <MetricCard key={key} title={title} value={stats?.[key] ?? "—"} icon={icon} color={color} />
         ))}
       </div>
-
-      {/* Customer Table */}
       <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="border-b border-gray-100 p-6">
-          <h2 className="text-lg font-semibold text-gray-900">
-            All Customers
-          </h2>
-
-          <p className="mt-1 text-sm text-gray-400">
-            View customer profiles, orders and account status.
-          </p>
-
-          {/* Search UI */}
-          <div
-            title="Search will be enabled after global customer API integration"
-            className="mt-6 flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 opacity-60 sm:max-w-sm"
-          >
+        <div className="space-y-4 border-b border-gray-100 p-6">
+          <div className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 sm:max-w-sm">
             <Search size={18} className="text-gray-400" />
-
-            <input
-              disabled
-              type="text"
-              placeholder="Search customer..."
-              aria-label="Search customer"
-              className="w-full cursor-not-allowed text-sm outline-none"
-            />
+            <input value={search} maxLength={100} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search customer..." aria-label="Search customer" className="w-full text-sm outline-none" />
           </div>
-
-          {/* Tabs */}
-          <div className="mt-7 flex gap-6 overflow-x-auto border-b border-gray-100">
-            {tabs.map((tab, index) => (
-              <button
-                key={tab}
-                type="button"
-                disabled
-                title="Customer filters unavailable until API integration"
-                className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium ${
-                  index === 0
-                    ? "border-red-600 text-red-600"
-                    : "border-transparent text-gray-400"
-                } cursor-not-allowed`}
-              >
-                {tab}
-              </button>
+          <div className="flex gap-6">
+            {tabs.map(([label, value]) => (
+              <button key={label} type="button" onClick={() => { setStatus(value); setPage(1); }} className={`border-b-2 pb-2 text-sm font-medium ${status === value ? "border-red-600 text-red-600" : "border-transparent text-gray-400"}`}>{label}</button>
             ))}
           </div>
         </div>
-
-        {/* Table */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] text-left">
-            <thead className="bg-gray-50">
-              <tr className="text-xs text-gray-500">
-                <th className="px-6 py-4 font-medium">Customer</th>
-                <th className="px-6 py-4 font-medium">Contact</th>
-                <th className="px-6 py-4 font-medium">Join Date</th>
-                <th className="px-6 py-4 font-medium">Total Orders</th>
-                <th className="px-6 py-4 font-medium">Total Spent</th>
-                <th className="px-6 py-4 font-medium">Status</th>
-                <th className="px-6 py-4 font-medium">Actions</th>
-              </tr>
+          <table className="w-full min-w-[800px] text-left text-sm">
+            <thead className="bg-gray-50 text-xs text-gray-500">
+              <tr>{["Customer", "Contact", "Join Date", "Total Orders", "Status", "Actions"].map((h) => <th key={h} className="px-6 py-4 font-medium">{h}</th>)}</tr>
             </thead>
-
             <tbody>
-              <tr>
-                <td colSpan={7} className="py-14 text-center">
-                  <Users
-                    size={36}
-                    className="mx-auto mb-3 text-gray-300"
-                  />
-
-                  <p className="font-semibold text-gray-700">
-                    Customer API Not Available
-                  </p>
-
-                  <p className="mt-2 text-sm text-gray-400">
-                    Customer records will appear here once the
-                    global customer management API is implemented.
-                  </p>
-                </td>
-              </tr>
+              {data.results.map((c) => (
+                <tr key={c.id} className="border-t border-gray-100">
+                  <td className="px-6 py-4 font-medium text-gray-900">{c.full_name || "—"}</td>
+                  <td className="px-6 py-4 text-gray-500">{c.email}<br />{c.phone}</td>
+                  <td className="px-6 py-4">{new Date(c.registered_at).toLocaleDateString("en-IN")}</td>
+                  <td className="px-6 py-4">{c.order_count}</td>
+                  <td className="px-6 py-4 capitalize">{c.status}</td>
+                  <td className="px-6 py-4">
+                    {["active", "inactive", "blocked"].includes(c.status) && (
+                      <button type="button" onClick={() => changeStatus(c)} className="font-medium text-red-600">{c.status === "blocked" ? "Unblock" : "Block"}</button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {!data.results.length && <tr><td colSpan={6} className="py-14 text-center text-gray-400">No customers to show</td></tr>}
             </tbody>
           </table>
         </div>
-
-        {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-6 py-4">
-          <p className="text-xs text-gray-400">
-            Showing 0 customers
-          </p>
-
-          <p className="text-xs text-amber-600">
-            Waiting for backend API
-          </p>
-        </div>
-      </div>
-
-      {/* Backend Requirement */}
-      <div className="flex items-start gap-3 rounded-xl border border-gray-100 bg-white p-5">
-        <Info
-          size={19}
-          className="mt-0.5 shrink-0 text-gray-500"
-        />
-
-        <div>
-          <p className="text-sm font-semibold text-gray-800">
-            Backend Integration Requirement
-          </p>
-
-          <p className="mt-1 text-sm leading-6 text-gray-500">
-            Request permission-protected global customer listing,
-            search, pagination, customer detail, purchase history,
-            status management and account lifecycle management
-            endpoints from the backend team.
-          </p>
+        <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4 text-xs text-gray-500">
+          <span>{data.count} customers · page {page} of {pages}</span>
+          <span className="flex gap-4">
+            <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="disabled:opacity-40">Previous</button>
+            <button type="button" disabled={page >= pages} onClick={() => setPage(page + 1)} className="disabled:opacity-40">Next</button>
+          </span>
         </div>
       </div>
     </div>

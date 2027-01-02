@@ -417,6 +417,9 @@ export default function OrdersPage() {
                         <p className="mt-1 text-sm font-bold">
                           {id || "Not available"}
                         </p>
+                        {order?.id && (
+                          <Link href={`/order-detail/${order.id}`} className="text-xs font-bold text-[#FF3F6C]">View details</Link>
+                        )}
                       </div>
 
                       <div>

@@ -54,19 +54,7 @@ export default function RecentlyViewedPage() {
   };
 
   const addToBag = (product) => {
-    try {
-      const bag = JSON.parse(
-        localStorage.getItem("styla_bag") || "{}"
-      );
-
-      const id = String(product.id);
-      bag[id] = (bag[id] || 0) + 1;
-
-      localStorage.setItem("styla_bag", JSON.stringify(bag));
-      alert("Product added to your bag!");
-    } catch {
-      alert("Unable to update your bag.");
-    }
+    window.location.assign(`/product/${product.id}`);
   };
 
   return (

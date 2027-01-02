@@ -2,6 +2,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTenant } from "../../lib/tenant/TenantContext";
+import { filterNav } from "../../lib/tenant/access";
+import { Brand } from "../shared/Access";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -52,6 +55,10 @@ const mainMenu = [
     href: "/admin/orders",
     icon: ShoppingCart,
   },
+  { name: "Banners", href: "/admin/banners", icon: ShoppingCart },
+  { name: "Theme Builder", href: "/admin/builder/theme-overview", icon: ShoppingCart },
+  { name: "App Reviews", href: "/admin/app-reviews", icon: ShoppingCart },
+  { name: "Product Visibility", href: "/admin/product-views", icon: ShoppingCart },
   {
     name: "Vendors",
     href: "/admin/vendors",
@@ -316,6 +323,7 @@ export default function AdminSidebar({
 }) {
   const pathname = usePathname();
 
+  const access = useTenant();
   const [openGroups, setOpenGroups] = useState({
     Catalog: pathname.startsWith("/admin/catalog"),
     Inventory: pathname.startsWith("/admin/inventory"),
@@ -530,7 +538,7 @@ export default function AdminSidebar({
           {!collapsed && (
             <div className="min-w-0">
               <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
-                Styla<span className="text-red-600">.</span>
+                <Brand fallback={<>Styla<span className="text-red-600">.</span></>} />
               </h1>
               <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
                 Super Admin
@@ -581,7 +589,7 @@ export default function AdminSidebar({
           </p>
         )}
 
-        {mainMenu.map((item) =>
+        {filterNav(mainMenu, access).map((item) =>
           item.children ? (
             renderGroup(item)
           ) : (

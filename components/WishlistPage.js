@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { apiRequest } from "../lib/api";
-import { PRODUCTS } from "../lib/data";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 
@@ -146,9 +145,7 @@ export default function WishlistPage() {
     return wishlist.map((item) => {
       const productId = getProductId(item);
 
-      const localProduct = PRODUCTS.find(
-        (product) => String(product.id) === productId
-      );
+      const localProduct = undefined;
 
       const apiProduct =
         typeof item?.product === "object" ? item.product : {};
@@ -377,7 +374,7 @@ export default function WishlistPage() {
           isDark={isDark}
         />
 
-        <section className="mx-auto min-h-[65vh] max-w-[1500px] px-4 pb-8 pt-[100px] sm:px-8 lg:px-12">
+        <section className="mx-auto min-h-[65vh] max-w-[1500px] px-4 pb-8 pt-6 sm:px-8 lg:px-12">
           <div className="mb-7">
             <Link
               href="/"

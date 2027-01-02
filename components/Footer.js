@@ -1,6 +1,8 @@
 
 "use client";
 
+import { Brand } from "./shared/Access";
+
 import { useState } from "react";
 import Link from "next/link";
 import { SITE_CONFIG } from "../lib/siteConfig";
@@ -161,7 +163,7 @@ export default function Footer({
             href="/"
             className="inline-block text-3xl font-black tracking-tight"
           >
-            STYLA<span className="text-[#FF3F6C]">.</span>
+            <Brand fallback={<>STYLA<span className="text-[#FF3F6C]">.</span></>} />
           </Link>
 
           <p className="mt-4 max-w-xs text-sm leading-6 text-gray-500 dark:text-gray-400">
@@ -232,7 +234,7 @@ export default function Footer({
         {/* ABOUT */}
         <div>
           <h3 className="mb-5 text-xs font-extrabold tracking-widest">
-            ABOUT STYLA
+            ABOUT <Brand textOnly fallback="STYLA" />
           </h3>
 
           <ul className="space-y-3 text-sm text-gray-500 dark:text-gray-400">
@@ -290,7 +292,7 @@ export default function Footer({
         <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-3 px-4 py-5 text-center text-xs text-gray-500 dark:text-gray-400 sm:flex-row">
 
           <p>
-            © {new Date().getFullYear()} STYLA.
+            © {new Date().getFullYear()} <Brand textOnly fallback="STYLA" />.
             All rights reserved.
           </p>
 

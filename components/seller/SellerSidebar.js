@@ -1,6 +1,8 @@
 
 "use client";
 
+import { Brand } from "../shared/Access";
+
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -27,6 +29,7 @@ const menuItems = [
   { label: "Dashboard", href: "/seller", icon: LayoutDashboard },
   { label: "Products", href: "/seller/products", icon: Package },
   { label: "Orders", href: "/seller/orders", icon: ShoppingBag },
+  { label: "Product Visibility", href: "/seller/product-visibility", icon: ExternalLink },
   { label: "Inventory", href: "/seller/inventory", icon: Boxes },
   { label: "Customers", href: "/seller/customers", icon: Users },
   {
@@ -104,7 +107,7 @@ export default function SellerSidebar({
               onClick={closeMobileSidebar}
               className="text-2xl font-extrabold tracking-tight text-red-500"
             >
-              STYLA
+              <Brand fallback="STYLA" />
               <span className="ml-1 text-xs font-medium text-gray-500">
                 SELLER
               </span>

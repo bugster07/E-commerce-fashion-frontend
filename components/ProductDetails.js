@@ -156,14 +156,7 @@ export default function ProductDetails({ product: initialProduct }) {
   const [bagCount, setBagCount] = useState(0);
   const [bagOpen, setBagOpen] = useState(false);
 
-  const PRODUCT_COUPONS = [
-    { code: "STYLE50", title: "FLAT 50% OFF", detail: "On fashion styles" },
-    { code: "EXTRA20", title: "EXTRA 20% OFF", detail: "On selected collections" },
-    { code: "SAVE300", title: "FLAT ₹300 OFF", detail: "On orders above ₹1,999" },
-    { code: "FASHION40", title: "UP TO 40% OFF", detail: "On fashion picks" },
-    { code: "BUY2GET1", title: "BUY 2 GET 1", detail: "Buy 2 items, get the cheapest free" },
-    { code: "SAVE500", title: "FLAT ₹500 OFF", detail: "On orders above ₹2,999" },
-  ];
+  const PRODUCT_COUPONS = []; // no public coupon API is applied at checkout yet
 
   const accessToken =
     typeof window !== "undefined"
@@ -201,6 +194,11 @@ export default function ProductDetails({ product: initialProduct }) {
     } finally {
       setLoading(false);
     }
+  }, [productId]);
+
+  useEffect(() => {
+    if (!productId) return;
+    apiRequest(`catalog/products/${productId}/view/`, { method: "POST", authenticated: false }).catch(() => {});
   }, [productId]);
 
   // ---------------------------------------------
@@ -753,7 +751,7 @@ export default function ProductDetails({ product: initialProduct }) {
         isDark={isDark}
       />
 
-      <main className="mx-auto max-w-[1440px] px-4 pb-16 pt-[104px] sm:px-6 lg:px-10">
+      <main className="mx-auto max-w-[1440px] px-4 pb-16 pt-7 sm:px-6 lg:px-10">
 
         {/* BREADCRUMB */}
 
@@ -895,7 +893,7 @@ export default function ProductDetails({ product: initialProduct }) {
 
             {/* AVAILABLE COUPONS */}
 
-            <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-[#111827] sm:p-6">
+            <div className="hidden rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-[#111827] sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base font-bold text-[#282C3F] dark:text-white">

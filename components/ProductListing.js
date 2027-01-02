@@ -10,7 +10,7 @@ import { apiRequest } from "../lib/api";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 
-const LIVE = process.env.NEXT_PUBLIC_LIVE_CATALOG === "true";
+const LIVE = true;
 const RECENT_SEARCH_KEY = "styla_recent_searches";
 
 const inr = (value = 0) =>

@@ -1,11 +1,11 @@
-
 "use client";
 
+import { Guard } from "../../components/shared/Access";
 import { useState } from "react";
 import SellerSidebar from "../../components/seller/SellerSidebar";
 import SellerNavbar from "../../components/seller/SellerNavbar";
 
-export default function SellerLayout({ children }) {
+function SellerLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
@@ -30,5 +30,13 @@ export default function SellerLayout({ children }) {
         </main>
       </div>
     </div>
+  );
+}
+
+export default function Layout(props) {
+  return (
+    <Guard mode="multi">
+      <SellerLayout {...props} />
+    </Guard>
   );
 }

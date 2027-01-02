@@ -11,7 +11,7 @@ export default function AdminLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-gray-50">
+    <div className="flex h-dvh overflow-hidden bg-gray-50">
       {mobileOpen && (
         <button
           type="button"
@@ -34,7 +34,7 @@ export default function AdminLayout({ children }) {
         />
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3 md:hidden">
           <button
             type="button"
